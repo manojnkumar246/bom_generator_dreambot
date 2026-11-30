@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import VendorRegistration from './VendorRegistration';
 import RFQModal from './RFQModal';
+import { API_URL, request } from '../api';
 
 export default function VendorList({ vendors, onAddVendor }) {
   const [showModal, setShowModal] = useState(false);
@@ -10,11 +11,8 @@ export default function VendorList({ vendors, onAddVendor }) {
 
   const fetchRfqHistory = async () => {
     try {
-      const res = await fetch('http://localhost:8000/rfq/records');
-      if (res.ok) {
-        const data = await res.json();
-        setRfqHistory(data);
-      }
+      const data = await request('/rfq/records');
+      setRfqHistory(data);
     } catch (e) {
       console.error('Error fetching RFQ records:', e);
     }
@@ -29,8 +27,8 @@ export default function VendorList({ vendors, onAddVendor }) {
     setShowRFQModal(true);
   };
 
-  const handleAddVendor = (vendor) => {
-    onAddVendor(vendor);
+  const handleAddVendor = async (vendor) => {
+    await onAddVendor(vendor);
     setShowModal(false);
   };
 
@@ -183,7 +181,7 @@ export default function VendorList({ vendors, onAddVendor }) {
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <a 
-                        href={rfq.download_url} 
+                        href={`${API_URL}${rfq.download_url}`}
                         download={rfq.zip_filename}
                         className="btn btn-secondary"
                         style={{ fontSize: '0.75rem', padding: '4px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px', textDecoration: 'none' }}

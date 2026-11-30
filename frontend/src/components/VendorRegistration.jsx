@@ -13,6 +13,8 @@ export default function VendorRegistration({ onAddVendor }) {
     api_key: ''
   });
   const [success, setSuccess] = useState(false);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -28,7 +30,7 @@ export default function VendorRegistration({ onAddVendor }) {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.companyName) {
       alert("Company Name is required!");
@@ -38,16 +40,25 @@ export default function VendorRegistration({ onAddVendor }) {
       ...formData,
       vendorId: `VEN-${Date.now()}`
     };
-    onAddVendor(newVendor);
-    setSuccess(true);
-    setTimeout(() => setSuccess(false), 3000);
-    setFormData({ companyName: '', cin: '', gstNumber: '', address: '', services: [], email: '', whatsapp_number: '', api_key: '' });
+    setSaving(true);
+    setError('');
+    try {
+      await onAddVendor(newVendor);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+      setFormData({ companyName: '', cin: '', gstNumber: '', address: '', services: [], email: '', whatsapp_number: '', api_key: '' });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <>
       <form onSubmit={handleSubmit} className="form-container" style={{ padding: 0, border: 'none', boxShadow: 'none' }}>
         {success && <div className="success-banner">Vendor successfully registered!</div>}
+        {error && <div role="alert">{error}</div>}
         
         <div className="form-grid">
           <div className="form-group full-width">
@@ -105,7 +116,7 @@ export default function VendorRegistration({ onAddVendor }) {
         </div>
 
         <div className="form-actions">
-          <button type="submit" className="btn btn-primary submit-btn">Register Vendor</button>
+          <button type="submit" className="btn btn-primary submit-btn" disabled={saving}>{saving ? 'Saving...' : 'Register Vendor'}</button>
         </div>
       </form>
     </>

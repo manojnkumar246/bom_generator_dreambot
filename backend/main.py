@@ -7,12 +7,14 @@ import shutil
 
 from . import models, schemas, rfq
 from .database import engine, get_db
+from .bom import router as bom_router
 
 from fastapi.middleware.cors import CORSMiddleware
 
 models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Scaler Tool API")
+app.include_router(bom_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -223,7 +225,7 @@ def get_rfq_records_endpoint(db: Session = Depends(get_db)):
             "parts_count": r.parts_count,
             "status": r.status,
             "zip_filename": r.zip_filename,
-            "download_url": f"http://localhost:8000/rfq/download/{r.rfq_id}",
+            "download_url": f"/rfq/download/{r.rfq_id}",
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "notes": r.notes
         })

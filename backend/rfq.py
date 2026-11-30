@@ -464,7 +464,7 @@ SAM Builder Sourcing Team
         "zip_filename": zip_filename,
         "zip_size_bytes": file_size,
         "zip_size_formatted": f"{round(file_size / 1024, 1)} KB",
-        "download_url": f"http://localhost:8000/rfq/download/{rfq_number}",
+        "download_url": f"/rfq/download/{rfq_number}",
         "whatsapp_url": whatsapp_url,
         "email_recipient": vendor_info["email"],
         "included_files": included_files_list,

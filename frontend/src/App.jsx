@@ -1,10 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useCallback } from 'react';
 import ScalerScreen from './components/ScalerScreen';
 import VendorList from './components/VendorList';
 import VendorRegistration from './components/VendorRegistration';
 import ProductFileUpload from './components/ProductFileUpload';
 import { vendors as mockVendors } from './components/mockData';
 import './App.css';
+import { request } from './api';
+
+const BomWorkspace = lazy(() => import('./components/BomWorkspace'));
 
 function App() {
   const getInitialTab = () => {
@@ -19,9 +22,8 @@ function App() {
   const [activeTab, setActiveTabState] = useState(getInitialTab);
   const [vendors, setVendors] = useState(mockVendors);
 
-  useEffect(() => {
-    fetch('http://localhost:8000/vendors')
-      .then(res => res.json())
+  const refreshVendors = useCallback(() => {
+    return request('/vendors')
       .then(data => {
         if (Array.isArray(data) && data.length > 0) {
           // Merge API vendors with mock vendors
@@ -47,8 +49,10 @@ function App() {
           setVendors(normalized);
         }
       })
-      .catch(err => console.log('Loaded mock vendors'));
+      .catch(err => console.error('Unable to refresh vendors:', err));
   }, []);
+
+  useEffect(() => { refreshVendors(); }, [refreshVendors]);
 
   const setActiveTab = (tab) => {
     setActiveTabState(tab);
@@ -59,8 +63,30 @@ function App() {
     } catch {}
   };
 
-  const handleAddVendor = (newVendor) => {
-    setVendors([newVendor, ...vendors]);
+  const handleAddVendor = async (newVendor) => {
+    const services = await request('/services');
+    const serviceIds = [];
+    for (const name of newVendor.services) {
+      let service = services.find(item => item.service_name === name);
+      if (!service) {
+        service = await request('/services', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ service_id: `SRV-${crypto.randomUUID()}`, service_name: name }),
+        });
+        services.push(service);
+      }
+      serviceIds.push(service.service_id);
+    }
+    await request('/vendors', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        vendor_id: newVendor.vendorId, company_name: newVendor.companyName,
+        cin: newVendor.cin, gst_number: newVendor.gstNumber, address: newVendor.address,
+        email: newVendor.email, whatsapp_number: newVendor.whatsapp_number,
+        api_key: newVendor.api_key, services: serviceIds,
+      }),
+    });
+    await refreshVendors();
   };
 
   return (
@@ -83,6 +109,10 @@ function App() {
             Scaler Tool
           </div>
           <ul>
+            <li className={activeTab === 'bom' ? 'active' : ''} onClick={() => setActiveTab('bom')}>
+              {activeTab === 'bom' && <div className="nav-indicator"></div>}
+              BOM Generator
+            </li>
             <li className={activeTab === 'scaler' ? 'active' : ''} onClick={() => setActiveTab('scaler')}>
               {activeTab === 'scaler' && <div className="nav-indicator"></div>}
               Part Scalability
@@ -131,7 +161,7 @@ function App() {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
             <span>SAM Builder</span>
             <span className="separator">›</span>
-            <span className="current">{activeTab === 'scaler' ? 'Scaler Tool' : 'Vendors'}</span>
+            <span className="current">{{ scaler: 'Scaler Tool', bom: 'BOM Generator', products: 'Products & Data', vendors: 'Vendors', register: 'Register Vendor' }[activeTab]}</span>
           </div>
           
           <div className="header-actions">
@@ -148,6 +178,7 @@ function App() {
 
         {/* CONTENT */}
         <main className="content">
+          {activeTab === 'bom' && <Suspense fallback={<p role="status">Loading BOM workspace...</p>}><BomWorkspace onVendorsChanged={refreshVendors} /></Suspense>}
           {activeTab === 'scaler' && <ScalerScreen vendors={vendors} />}
           {activeTab === 'vendors' && <VendorList vendors={vendors} onAddVendor={handleAddVendor} />}
           {activeTab === 'register' && (

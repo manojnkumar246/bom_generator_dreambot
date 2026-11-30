@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { request } from '../api';
 
 export default function ProductFileUpload() {
   const [productName, setProductName] = useState('');
@@ -28,7 +29,7 @@ export default function ProductFileUpload() {
 
     try {
       // 1. Create Product
-      const productRes = await fetch('http://localhost:8000/products', {
+      const product = await request('/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -37,7 +38,6 @@ export default function ProductFileUpload() {
           description: productDescription 
         })
       });
-      const product = await productRes.json();
 
       // 2. Upload Files
       for (const [type, file] of Object.entries(files)) {
@@ -46,7 +46,7 @@ export default function ProductFileUpload() {
           formData.append('file_type', type);
           formData.append('file', file);
           
-          await fetch(`http://localhost:8000/products/${product.id}/files`, {
+          await request(`/products/${product.id}/files`, {
             method: 'POST',
             body: formData
           });

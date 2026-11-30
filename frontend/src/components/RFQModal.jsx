@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { API_URL } from '../api';
+
+const EMPTY_PARTS = [];
 
 export default function RFQModal({
   isOpen,
   onClose,
-  initialParts = [],
+  initialParts = EMPTY_PARTS,
   initialVendorId = '',
   vendors = [],
   onSuccess
@@ -50,7 +53,7 @@ export default function RFQModal({
           zip_filename: 'RFQ-20261013-4819_Batch_Components_VEN-001.zip',
           zip_size_formatted: '9.0 KB',
           parts_count: initialParts.length || 2,
-          download_url: 'http://localhost:8000/rfq/download/RFQ-20261013-2904',
+          download_url: `${API_URL}/rfq/download/RFQ-20261013-2904`,
           created_at: new Date().toISOString()
         });
       } else {
@@ -190,7 +193,7 @@ export default function RFQModal({
         }];
 
     try {
-      const res = await fetch('http://localhost:8000/rfq/send', {
+      const res = await fetch(`${API_URL}/rfq/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -207,7 +210,7 @@ export default function RFQModal({
       }
 
       const data = await res.json();
-      setRfqResult(data);
+      setRfqResult({ ...data, download_url: `${API_URL}${data.download_url}` });
       if (onSuccess) onSuccess(data);
     } catch (err) {
       console.error('Failed to send RFQ:', err);
@@ -240,7 +243,7 @@ export default function RFQModal({
         }];
 
     try {
-      const res = await fetch('http://localhost:8000/rfq/send', {
+      const res = await fetch(`${API_URL}/rfq/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -256,8 +259,8 @@ export default function RFQModal({
       const data = await res.json();
 
       // Trigger browser download
-      window.open(data.download_url, '_blank');
-      setRfqResult(data);
+      window.open(`${API_URL}${data.download_url}`, '_blank');
+      setRfqResult({ ...data, download_url: `${API_URL}${data.download_url}` });
     } catch (err) {
       setError(err.message || 'Error generating ZIP package.');
     } finally {

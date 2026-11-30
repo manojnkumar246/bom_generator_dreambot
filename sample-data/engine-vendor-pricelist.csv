@@ -1,0 +1,81 @@
+vendor_name,vendor_category,contact_name,email,phone,part_number,unit_price,currency,lead_time_days,moq
+Shakti Castings Pvt Ltd,Iron & aluminium castings,Rajesh Kumar,sales@shakticastings.example,+91 98450 11001,ENG-101,18500,INR,30,50
+Shakti Castings Pvt Ltd,Iron & aluminium castings,Rajesh Kumar,sales@shakticastings.example,+91 98450 11001,ENG-102,950,INR,21,200
+Shakti Castings Pvt Ltd,Iron & aluminium castings,Rajesh Kumar,sales@shakticastings.example,+91 98450 11001,ENG-103,420,INR,21,250
+Shakti Castings Pvt Ltd,Iron & aluminium castings,Rajesh Kumar,sales@shakticastings.example,+91 98450 11001,ENG-204,1350,INR,21,100
+Shakti Castings Pvt Ltd,Iron & aluminium castings,Rajesh Kumar,sales@shakticastings.example,+91 98450 11001,ENG-205,4200,INR,28,50
+Shakti Castings Pvt Ltd,Iron & aluminium castings,Rajesh Kumar,sales@shakticastings.example,+91 98450 11001,ENG-401,21500,INR,35,50
+Shakti Castings Pvt Ltd,Iron & aluminium castings,Rajesh Kumar,sales@shakticastings.example,+91 98450 11001,ENG-452,260,INR,21,250
+Shakti Castings Pvt Ltd,Iron & aluminium castings,Rajesh Kumar,sales@shakticastings.example,+91 98450 11001,ENG-505,2600,INR,28,100
+Shakti Castings Pvt Ltd,Iron & aluminium castings,Rajesh Kumar,sales@shakticastings.example,+91 98450 11001,ENG-801,5600,INR,30,50
+Ganga Foundry Works,Iron castings,Meena Iyer,quotes@gangafoundry.example,+91 99001 22002,ENG-101,17200,INR,45,100
+Ganga Foundry Works,Iron castings,Meena Iyer,quotes@gangafoundry.example,+91 99001 22002,ENG-103,395,INR,40,500
+Ganga Foundry Works,Iron castings,Meena Iyer,quotes@gangafoundry.example,+91 99001 22002,ENG-205,3950,INR,40,100
+Ganga Foundry Works,Iron castings,Meena Iyer,quotes@gangafoundry.example,+91 99001 22002,ENG-401,22800,INR,45,50
+Ganga Foundry Works,Iron castings,Meena Iyer,quotes@gangafoundry.example,+91 99001 22002,ENG-801,5250,INR,40,100
+Precision Forge Industries,Forgings & machining,Arun Patel,rfq@precisionforge.example,+91 97300 33003,ENG-201,12500,INR,35,50
+Precision Forge Industries,Forgings & machining,Arun Patel,rfq@precisionforge.example,+91 97300 33003,ENG-302,260,INR,21,500
+Precision Forge Industries,Forgings & machining,Arun Patel,rfq@precisionforge.example,+91 97300 33003,ENG-304,2350,INR,30,200
+Precision Forge Industries,Forgings & machining,Arun Patel,rfq@precisionforge.example,+91 97300 33003,ENG-451,5100,INR,35,100
+Apex Fasteners Ltd,Fasteners,Suresh Nair,orders@apexfasteners.example,+91 98860 44004,ENG-104,18,INR,7,1000
+Apex Fasteners Ltd,Fasteners,Suresh Nair,orders@apexfasteners.example,+91 98860 44004,ENG-105,22,INR,7,1000
+Apex Fasteners Ltd,Fasteners,Suresh Nair,orders@apexfasteners.example,+91 98860 44004,ENG-206,24,INR,7,1000
+Apex Fasteners Ltd,Fasteners,Suresh Nair,orders@apexfasteners.example,+91 98860 44004,ENG-303,6,INR,7,5000
+Apex Fasteners Ltd,Fasteners,Suresh Nair,orders@apexfasteners.example,+91 98860 44004,ENG-306,35,INR,10,1000
+Apex Fasteners Ltd,Fasteners,Suresh Nair,orders@apexfasteners.example,+91 98860 44004,ENG-408,65,INR,10,1000
+Apex Fasteners Ltd,Fasteners,Suresh Nair,orders@apexfasteners.example,+91 98860 44004,ENG-605,45,INR,7,1000
+Apex Fasteners Ltd,Fasteners,Suresh Nair,orders@apexfasteners.example,+91 98860 44004,ENG-803,28,INR,7,1000
+Metro Bolts & Nuts,Fasteners,Kavita Shah,sales@metrobolts.example,+91 90040 55005,ENG-104,15,INR,14,5000
+Metro Bolts & Nuts,Fasteners,Kavita Shah,sales@metrobolts.example,+91 90040 55005,ENG-206,21,INR,14,5000
+Metro Bolts & Nuts,Fasteners,Kavita Shah,sales@metrobolts.example,+91 90040 55005,ENG-306,31,INR,14,5000
+Metro Bolts & Nuts,Fasteners,Kavita Shah,sales@metrobolts.example,+91 90040 55005,ENG-408,58,INR,14,5000
+Metro Bolts & Nuts,Fasteners,Kavita Shah,sales@metrobolts.example,+91 90040 55005,ENG-803,24,INR,14,5000
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-202,165,INR,14,500
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-203,140,INR,14,500
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-207,310,INR,14,500
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-305,120,INR,14,500
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-405,38,INR,10,2000
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-409,1850,INR,21,200
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-454,140,INR,14,500
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-461,380,INR,14,500
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-506,180,INR,14,500
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-705,260,INR,14,500
+Kaveri Bearings & Seals,Bearings gaskets & seals,Lakshmi Rao,sales@kaveriseals.example,+91 94480 66006,ENG-802,540,INR,14,500
+Nova Piston Systems,Pistons & rings,Vikram Singh,sales@novapiston.example,+91 98110 77007,ENG-301,1450,INR,28,400
+Nova Piston Systems,Pistons & rings,Vikram Singh,sales@novapiston.example,+91 98110 77007,ENG-302,285,INR,21,400
+Nova Piston Systems,Pistons & rings,Vikram Singh,sales@novapiston.example,+91 98110 77007,ENG-311,180,INR,21,1000
+Nova Piston Systems,Pistons & rings,Vikram Singh,sales@novapiston.example,+91 98110 77007,ENG-312,140,INR,21,1000
+Nova Piston Systems,Pistons & rings,Vikram Singh,sales@novapiston.example,+91 98110 77007,ENG-313,160,INR,21,1000
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-402,390,INR,21,1000
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-403,640,INR,28,1000
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-404,85,INR,14,2000
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-405,42,INR,14,2000
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-406,45,INR,14,2000
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-407,310,INR,21,2000
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-451,4800,INR,30,100
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-453,720,INR,21,200
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-501,1850,INR,21,200
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-502,1450,INR,21,200
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-503,420,INR,21,400
+Vertex Valvetrain Components,Valvetrain & timing,Deepak Menon,rfq@vertexvalvetrain.example,+91 95660 88008,ENG-504,560,INR,21,200
+Delta Polymer Moulders,Engineering plastics,Neha Joshi,sales@deltapolymer.example,+91 98230 99009,ENG-460,1650,INR,21,200
+Delta Polymer Moulders,Engineering plastics,Neha Joshi,sales@deltapolymer.example,+91 98230 99009,ENG-503,380,INR,28,1000
+Delta Polymer Moulders,Engineering plastics,Neha Joshi,sales@deltapolymer.example,+91 98230 99009,ENG-701,4200,INR,28,200
+Delta Polymer Moulders,Engineering plastics,Neha Joshi,sales@deltapolymer.example,+91 98230 99009,ENG-953,720,INR,21,200
+Coolflow Engine Components,Pumps lubrication & fuel,Imran Khan,sales@coolflow.example,+91 99860 10010,ENG-601,3400,INR,28,100
+Coolflow Engine Components,Pumps lubrication & fuel,Imran Khan,sales@coolflow.example,+91 99860 10010,ENG-602,450,INR,14,200
+Coolflow Engine Components,Pumps lubrication & fuel,Imran Khan,sales@coolflow.example,+91 99860 10010,ENG-603,1850,INR,21,200
+Coolflow Engine Components,Pumps lubrication & fuel,Imran Khan,sales@coolflow.example,+91 99860 10010,ENG-604,320,INR,7,500
+Coolflow Engine Components,Pumps lubrication & fuel,Imran Khan,sales@coolflow.example,+91 99860 10010,ENG-703,1650,INR,21,200
+Coolflow Engine Components,Pumps lubrication & fuel,Imran Khan,sales@coolflow.example,+91 99860 10010,ENG-804,780,INR,14,200
+Coolflow Engine Components,Pumps lubrication & fuel,Imran Khan,sales@coolflow.example,+91 99860 10010,ENG-951,3200,INR,21,100
+Coolflow Engine Components,Pumps lubrication & fuel,Imran Khan,sales@coolflow.example,+91 99860 10010,ENG-952,650,INR,14,200
+Orion Auto Electricals,Sensors ignition & fuel injection,Pooja Reddy,sales@orionauto.example,+91 90080 11011,ENG-604,345,INR,7,500
+Orion Auto Electricals,Sensors ignition & fuel injection,Pooja Reddy,sales@orionauto.example,+91 90080 11011,ENG-606,380,INR,14,500
+Orion Auto Electricals,Sensors ignition & fuel injection,Pooja Reddy,sales@orionauto.example,+91 90080 11011,ENG-702,7800,INR,35,100
+Orion Auto Electricals,Sensors ignition & fuel injection,Pooja Reddy,sales@orionauto.example,+91 90080 11011,ENG-704,2100,INR,28,400
+Orion Auto Electricals,Sensors ignition & fuel injection,Pooja Reddy,sales@orionauto.example,+91 90080 11011,ENG-901,340,INR,7,1000
+Orion Auto Electricals,Sensors ignition & fuel injection,Pooja Reddy,sales@orionauto.example,+91 90080 11011,ENG-902,2450,INR,21,400
+Orion Auto Electricals,Sensors ignition & fuel injection,Pooja Reddy,sales@orionauto.example,+91 90080 11011,ENG-903,1250,INR,21,200
+Orion Auto Electricals,Sensors ignition & fuel injection,Pooja Reddy,sales@orionauto.example,+91 90080 11011,ENG-904,980,INR,21,400
+Orion Auto Electricals,Sensors ignition & fuel injection,Pooja Reddy,sales@orionauto.example,+91 90080 11011,ENG-954,420,INR,14,400

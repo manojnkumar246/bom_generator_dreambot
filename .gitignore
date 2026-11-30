@@ -9,6 +9,7 @@ node_modules/
 **/node_modules/
 venv/
 **/venv/
+.venv/
 .dart_tool/
 **/.dart_tool/
 __pycache__/
@@ -23,3 +24,5 @@ uploads/
 
 dist/
 **/dist/
+frontend/test-results/
+frontend/playwright-report/

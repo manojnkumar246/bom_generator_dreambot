@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import List, Optional
 from datetime import datetime
 
@@ -10,8 +10,7 @@ class ServiceCreate(ServiceBase):
     pass
 
 class Service(ServiceBase):
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class VendorBase(BaseModel):
     vendor_id: str
@@ -33,16 +32,14 @@ class Vendor(VendorBase):
     updated_at: Optional[datetime] = None
     services: List[Service] = []
     
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class PartUsageBase(BaseModel):
     product_name: str
 
 class PartUsage(PartUsageBase):
     id: int
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class PartBase(BaseModel):
     part_id: str
@@ -71,8 +68,7 @@ class Part(PartBase):
     vendor: Optional[Vendor] = None
     required_service: Optional[Service] = None
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ProductFileBase(BaseModel):
     file_type: str
@@ -86,8 +82,7 @@ class ProductFile(ProductFileBase):
     product_id: str
     uploaded_at: datetime
     
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ProductBase(BaseModel):
     id: str
@@ -102,8 +97,7 @@ class Product(ProductBase):
     updated_at: Optional[datetime] = None
     files: List[ProductFile] = []
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class PartItemForRFQ(BaseModel):
     part_id: Optional[str] = None
@@ -132,5 +126,4 @@ class RFQRecord(BaseModel):
     created_at: datetime
     vendor: Optional[Vendor] = None
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
