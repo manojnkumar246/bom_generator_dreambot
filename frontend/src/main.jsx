@@ -1,0 +1,280 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Boxes, Building2, ChevronRight, Database, Download, FileSpreadsheet, FileUp, FolderKanban, GitBranch, Plus, RefreshCw, Search, Settings2, Upload, X } from 'lucide-react';
+import './styles.css';
+
+const API = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+async function request(path, options = {}) {
+  const r = await fetch(`${API}${path}`, options);
+  const type = r.headers.get('content-type') || '';
+  const body = type.includes('application/json') ? await r.json() : await r.blob();
+  if (!r.ok) throw new Error(body?.error || `Request failed (${r.status})`);
+  return body;
+}
+const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const money = (v, cur = 'INR') => v === null || v === undefined ? '—' : `${cur === 'INR' ? '₹' : cur + ' '}${Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const qty = v => Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+const emptyPart = { name: '', part_number: '', item_type: 'part', quantity: 1, parent_id: '', length_mm: '', width_mm: '', height_mm: '', material: '' };
+
+function App() {
+  const [tab, setTab] = useState('designs');
+  const [vendors, setVendors] = useState([]);
+  const [designs, setDesigns] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [bom, setBom] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [designDetail, setDesignDetail] = useState(null);
+  const [itemDetail, setItemDetail] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [vendorForm, setVendorForm] = useState({ name: '', contact_name: '', email: '', phone: '', whatsapp_number: '', category: '' });
+  const [designForm, setDesignForm] = useState({ name: '', version: 'v1', description: '' });
+  const [stepFile, setStepFile] = useState(null);
+  const [csvFile, setCsvFile] = useState(null);
+  const [partForm, setPartForm] = useState(emptyPart);
+  const [quoteForm, setQuoteForm] = useState({ vendor_id: '', unit_price: '', lead_time_days: '', moq: '' });
+  const [expanded, setExpanded] = useState({});
+  const [search, setSearch] = useState('');
+  const [bomSearch, setBomSearch] = useState('');
+  const [vendorParts, setVendorParts] = useState(null);
+
+  const fail = e => setError(e.message);
+  async function refresh() {
+    setError('');
+    try {
+      const [v, d] = await Promise.all([request('/api/vendors'), request('/api/designs')]);
+      setVendors(v); setDesigns(d);
+      if (selected) await loadDesign(selected, true);
+    } catch (e) { fail(e); }
+  }
+  async function loadDesign(id, keepState = false) {
+    setSelected(Number(id));
+    const [detail, data] = await Promise.all([request(`/api/designs/${id}`), request(`/api/designs/${id}/bom`)]);
+    setDesignDetail(detail); setBom(data.items); setSummary(data.summary);
+    if (!keepState) {
+      setItemDetail(null);
+      setExpanded(Object.fromEntries(data.items.filter(i => i.level === 0).map(i => [i.id, true])));
+    } else if (itemDetail) await openItem(itemDetail.item.id);
+  }
+  async function openItem(id) {
+    try {
+      const d = await request(`/api/bom-items/${id}`);
+      setItemDetail(d);
+      setQuoteForm({ vendor_id: '', unit_price: '', lead_time_days: '', moq: '' });
+      setPartForm(p => ({ ...p, parent_id: d.item.child_count || d.item.item_type === 'assembly' ? String(d.item.id) : p.parent_id }));
+      setExpanded(p => ({ ...p, ...Object.fromEntries(d.path.map(x => [x.id, true])) }));
+    } catch (e) { fail(e); }
+  }
+  useEffect(() => { refresh(); }, []);
+
+  const childrenOf = useMemo(() => {
+    const m = new Map();
+    for (const i of bom) { const k = i.parent_id ? Number(i.parent_id) : 0; if (!m.has(k)) m.set(k, []); m.get(k).push(i); }
+    return m;
+  }, [bom]);
+  const searchHits = useMemo(() => {
+    const q = bomSearch.trim().toLowerCase();
+    return q ? bom.filter(i => `${i.part_number || ''} ${i.name} ${i.vendor_name || ''} ${i.material || ''}`.toLowerCase().includes(q)) : null;
+  }, [bom, bomSearch]);
+
+  function row(item) {
+    const kids = childrenOf.get(Number(item.id)) || [];
+    const open = !!expanded[item.id];
+    const active = itemDetail?.item?.id === item.id;
+    return <React.Fragment key={item.id}>
+      <tr className={`bom-row ${active ? 'active' : ''} ${kids.length ? 'is-assembly' : ''}`} onClick={() => openItem(item.id)}>
+        <td>
+          <div className="bom-name" style={{ paddingLeft: (searchHits ? 0 : item.level) * 18 }}>
+            {!searchHits && (kids.length
+              ? <button className="tiny" onClick={e => { e.stopPropagation(); setExpanded(p => ({ ...p, [item.id]: !p[item.id] })); }}>{open ? '−' : '+'}</button>
+              : <span className="tiny placeholder">·</span>)}
+            <span className={`node-icon ${kids.length ? 'assembly' : ''}`}><Boxes size={14} /></span>
+            <span className="bom-title"><strong>{item.name}</strong><small>{item.item_no} · {item.part_number || 'no part number'}</small></span>
+          </div>
+        </td>
+        <td className="num">{qty(item.quantity)}</td>
+        <td className="num">{qty(item.total_qty)}</td>
+        <td>{kids.length ? <span className="muted small">{kids.length} components</span>
+          : item.vendor_name ? <span className="vendor-chip">{item.vendor_name}</span>
+          : <span className="warn-chip">No vendor price</span>}</td>
+        <td className="num">{money(item.unit_cost, item.currency || summary?.currency)}</td>
+        <td className="num strong">{money(item.extended_cost, item.currency || summary?.currency)}{item.child_count > 0 && item.missing_price ? <span title="Some child parts have no price" className="warn-dot">!</span> : null}</td>
+      </tr>
+      {!searchHits && open && kids.map(row)}
+    </React.Fragment>;
+  }
+
+  async function addVendor(e) {
+    e.preventDefault(); setError(''); setNotice('');
+    try { await request('/api/vendors', json('POST', vendorForm)); setVendorForm({ name: '', contact_name: '', email: '', phone: '', whatsapp_number: '', category: '' }); setNotice('Vendor saved.'); await refresh(); }
+    catch (e) { fail(e); }
+  }
+  async function importPriceList(e) {
+    e.preventDefault(); if (!csvFile) return; setError(''); setNotice('');
+    try { const fd = new FormData(); fd.append('csvFile', csvFile); const r = await request('/api/vendor-parts/import', { method: 'POST', body: fd }); setNotice(r.message + (r.errors?.length ? ` ${r.errors.length} rows skipped: ${r.errors.join('; ')}` : '')); setCsvFile(null); await refresh(); }
+    catch (e) { fail(e); }
+  }
+  async function showVendorParts(v) {
+    try { setVendorParts({ vendor: v, parts: await request(`/api/vendors/${v.id}/parts`) }); } catch (e) { fail(e); }
+  }
+  async function addDesign(e) {
+    e.preventDefault(); setError(''); setNotice('');
+    try { const d = await request('/api/designs', json('POST', designForm)); setDesignForm({ name: '', version: 'v1', description: '' }); setNotice('Design created. Now upload its STEP file.'); await refresh(); await loadDesign(d.id); }
+    catch (e) { fail(e); }
+  }
+  async function uploadStep(e) {
+    e.preventDefault(); if (!selected || !stepFile) return;
+    setLoading(true); setError(''); setNotice('');
+    try { const fd = new FormData(); fd.append('stepFile', stepFile); const r = await request(`/api/designs/${selected}/upload`, { method: 'POST', body: fd }); setNotice(r.message); setStepFile(null); await refresh(); await loadDesign(selected); }
+    catch (e) { fail(e); } finally { setLoading(false); }
+  }
+  async function addPart(e) {
+    e.preventDefault(); if (!selected) return; setError(''); setNotice('');
+    const payload = { ...partForm, parent_id: partForm.parent_id ? Number(partForm.parent_id) : null, quantity: Number(partForm.quantity) || 1 };
+    for (const k of ['length_mm', 'width_mm', 'height_mm']) payload[k] = payload[k] === '' ? null : Number(payload[k]);
+    try { await request(`/api/designs/${selected}/bom`, json('POST', payload)); setPartForm({ ...emptyPart, parent_id: partForm.parent_id }); setNotice('BOM item added.'); await loadDesign(selected, true); }
+    catch (e) { fail(e); }
+  }
+  async function chooseVendor(vendorId) {
+    try { await request(`/api/bom-items/${itemDetail.item.id}/vendor`, json('PUT', { vendor_id: vendorId })); setNotice('Vendor changed. Costs recalculated.'); await loadDesign(selected, true); }
+    catch (e) { fail(e); }
+  }
+  async function addQuote(e) {
+    e.preventDefault(); setError('');
+    try {
+      await request('/api/vendor-parts', json('POST', { ...quoteForm, part_number: itemDetail.item.part_number, currency: 'INR' }));
+      setNotice('Quote saved.'); await refresh(); await loadDesign(selected, true);
+    } catch (e) { fail(e); }
+  }
+  async function exportExcel() {
+    try { const blob = await request(`/api/designs/${selected}/export.xlsx`); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${designDetail.name.replace(/[^a-z0-9_-]/gi, '_')}_${designDetail.version}_BOM.xlsx`; a.click(); URL.revokeObjectURL(url); }
+    catch (e) { fail(e); }
+  }
+  const expandAll = () => setExpanded(Object.fromEntries(bom.filter(i => i.child_count).map(i => [i.id, true])));
+  const filteredVendors = vendors.filter(v => `${v.name} ${v.category || ''} ${v.contact_name || ''}`.toLowerCase().includes(search.toLowerCase()));
+  const cur = summary?.currency || 'INR';
+  const it = itemDetail?.item;
+
+  return <div className="app-shell">
+    <aside className="sidebar"><div className="brand"><div className="brand-mark"><Boxes size={22} /></div><div><strong>Contempo</strong><small>B2B Procurement</small></div></div>
+      <div className="workspace-label">WORKSPACE</div>
+      <button className={`nav ${tab === 'designs' ? 'active' : ''}`} onClick={() => setTab('designs')}><FolderKanban size={18} /> Design Machine BOM</button>
+      <button className={`nav ${tab === 'vendors' ? 'active' : ''}`} onClick={() => setTab('vendors')}><Building2 size={18} /> Vendor Directory</button>
+      <div className="sidebar-bottom"><Database size={16} /><span>MySQL connected</span><span className="online-dot" /></div>
+    </aside>
+    <main className="main">
+      <header className="topbar"><div><div className="eyebrow">B2B PROCUREMENT & ASSEMBLY SYSTEM</div><h1>{tab === 'designs' ? 'Design Machine BOM' : 'Vendor Directory'}</h1><p>{tab === 'designs' ? 'Upload a STEP assembly, explore its full part hierarchy, choose vendors and export the costed BOM.' : 'Manage suppliers and import their price lists.'}</p></div><button className="icon-button" onClick={refresh} title="Refresh"><RefreshCw size={18} /></button></header>
+      {error && <div className="alert error"><X size={17} />{error}<button onClick={() => setError('')}>Dismiss</button></div>}
+      {notice && <div className="alert success">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
+
+      {tab === 'vendors' ? <div className="two-col">
+        <div className="stack">
+          <section className="panel"><div className="panel-head"><div><h2>Import vendor price list</h2><p>CSV columns: vendor_name, part_number, unit_price (required); vendor_category, contact_name, email, phone, currency, lead_time_days, moq (optional). New vendors are created automatically and every BOM part is matched to the cheapest quote.</p></div><FileSpreadsheet /></div>
+            <form className="upload-form" onSubmit={importPriceList}><label className="file-drop"><Upload size={22} /><strong>{csvFile ? csvFile.name : 'Choose a price list CSV'}</strong><span>e.g. sample-data/engine-vendor-pricelist.csv</span><input type="file" accept=".csv" onChange={e => setCsvFile(e.target.files?.[0] || null)} /></label><button className="primary" disabled={!csvFile} type="submit">Import</button></form>
+          </section>
+          <section className="panel"><div className="panel-head"><div><h2>Add vendor</h2><p>Add a single supplier manually.</p></div><Building2 /></div>
+            <form className="form-grid" onSubmit={addVendor}>
+              <label>Vendor name *<input required value={vendorForm.name} onChange={e => setVendorForm({ ...vendorForm, name: e.target.value })} /></label>
+              <label>Contact person<input value={vendorForm.contact_name} onChange={e => setVendorForm({ ...vendorForm, contact_name: e.target.value })} /></label>
+              <label>Email<input type="email" value={vendorForm.email} onChange={e => setVendorForm({ ...vendorForm, email: e.target.value })} /></label>
+              <label>Phone<input value={vendorForm.phone} onChange={e => setVendorForm({ ...vendorForm, phone: e.target.value })} /></label>
+              <label>WhatsApp number<input value={vendorForm.whatsapp_number} onChange={e => setVendorForm({ ...vendorForm, whatsapp_number: e.target.value })} /></label>
+              <label>Category<input placeholder="e.g. Castings" value={vendorForm.category} onChange={e => setVendorForm({ ...vendorForm, category: e.target.value })} /></label>
+              <button className="primary full" type="submit"><Plus size={16} /> Save vendor</button>
+            </form>
+          </section>
+        </div>
+        <section className="panel"><div className="panel-head"><div><h2>Vendor directory <span className="count">{vendors.length}</span></h2><p>Click a vendor to see the parts and prices they quote.</p></div></div>
+          <div className="search"><Search size={16} /><input placeholder="Search vendors..." value={search} onChange={e => setSearch(e.target.value)} /></div>
+          <div className="vendor-list">{filteredVendors.map(v => <button className={`vendor-card clickable ${vendorParts?.vendor.id === v.id ? 'selected' : ''}`} key={v.id} onClick={() => showVendorParts(v)}><div className="avatar">{v.name.slice(0, 1).toUpperCase()}</div><div className="vendor-info"><strong>{v.name}</strong><span>{v.category || 'Uncategorized'} · {v.contact_name || 'No contact'}</span><small>{v.email || v.phone || v.whatsapp_number || 'No contact details'}</small></div><span className="count">{v.part_count} parts</span></button>)}{!filteredVendors.length && <div className="empty">No vendors yet. Import a price list or add one.</div>}</div>
+          {vendorParts && <div className="vendor-parts"><h3>{vendorParts.vendor.name} — price list</h3>
+            {vendorParts.parts.length ? <table className="data-table"><thead><tr><th>Part number</th><th>Description</th><th className="num">Unit price</th><th className="num">Lead time</th><th className="num">MOQ</th></tr></thead>
+              <tbody>{vendorParts.parts.map(p => <tr key={p.id}><td>{p.part_number}</td><td>{p.part_name || <span className="muted">not in any BOM yet</span>}</td><td className="num">{money(p.unit_price, p.currency)}</td><td className="num">{p.lead_time_days ?? '—'} d</td><td className="num">{p.moq ?? '—'}</td></tr>)}</tbody></table>
+              : <div className="empty">This vendor has no prices yet.</div>}</div>}
+        </section>
+      </div> : <div className="design-layout">
+        <section className="panel design-list-panel"><div className="panel-head"><div><h2>Machine designs <span className="count">{designs.length}</span></h2><p>Each design/version has its own BOM.</p></div></div>
+          <form className="create-design" onSubmit={addDesign}><label>Design name<input required placeholder="e.g. I4 1.6L Engine" value={designForm.name} onChange={e => setDesignForm({ ...designForm, name: e.target.value })} /></label><div className="inline-fields"><label>Version<input value={designForm.version} onChange={e => setDesignForm({ ...designForm, version: e.target.value })} /></label><label>Description<input placeholder="Optional" value={designForm.description} onChange={e => setDesignForm({ ...designForm, description: e.target.value })} /></label></div><button className="primary full" type="submit"><Plus size={16} /> Create design</button></form>
+          <div className="design-list">{designs.map(d => <button className={`design-item ${Number(selected) === Number(d.id) ? 'selected' : ''}`} key={d.id} onClick={() => loadDesign(d.id).catch(fail)}><div className="design-symbol"><Boxes size={19} /></div><div className="design-info"><strong>{d.name}</strong><span>{d.version} · {d.original_filename || 'No CAD file yet'}</span></div><span className={`status ${d.analysis_status === 'completed' ? '' : 'pending'}`}>{d.analysis_status}</span></button>)}{!designs.length && <div className="empty">Create your first machine design.</div>}</div>
+        </section>
+        <section className="work-area">
+          {!selected || !designDetail ? <div className="panel empty-work"><div className="empty-icon"><FileUp size={28} /></div><h2>Select or create a design</h2><p>Then upload its STEP assembly file, e.g. sample-data/engine-i4-1600.step.</p></div> : <>
+            <section className="panel upload-panel"><div className="panel-head"><div><h2>{designDetail.name} <span className="version">{designDetail.version}</span></h2><p>{designDetail.original_filename || 'No STEP file uploaded yet'}</p></div><button className="primary" onClick={exportExcel} disabled={!bom.length}><Download size={16} /> Export Excel</button></div>
+              <form className="upload-form" onSubmit={uploadStep}><label className="file-drop"><Upload size={22} /><strong>{stepFile ? stepFile.name : designDetail.original_filename ? 'Upload a new STEP revision (replaces CAD structure)' : 'Choose a STEP / STP assembly file'}</strong><span>Maximum 100 MB</span><input type="file" accept=".step,.stp" onChange={e => setStepFile(e.target.files?.[0] || null)} /></label><button className="primary" disabled={!stepFile || loading} type="submit">{loading ? 'Analyzing...' : 'Upload & Analyze'}</button></form>
+              {designDetail.analysis && <div className={`analysis-note ${designDetail.analysis_status === 'completed' ? 'ok' : ''}`}><strong>CAD analysis: </strong>{designDetail.analysis_status}<p>{designDetail.analysis.message}{designDetail.analysis.units_detected ? ` Units: ${designDetail.analysis.units_detected}.` : ''}</p>{designDetail.analysis.model_bounding_box_mm && <div className="dimensions"><span>Length <b>{designDetail.analysis.model_bounding_box_mm.length_mm} mm</b></span><span>Width <b>{designDetail.analysis.model_bounding_box_mm.width_mm} mm</b></span><span>Height <b>{designDetail.analysis.model_bounding_box_mm.height_mm} mm</b></span></div>}</div>}
+            </section>
+
+            {summary && bom.length > 0 && <div className="kpis">
+              <div className="kpi"><span>Material cost / unit</span><strong>{money(summary.total_cost, cur)}</strong></div>
+              <div className="kpi"><span>BOM lines</span><strong>{summary.bom_lines}</strong><small>{summary.assemblies} assemblies · {summary.max_depth + 1} levels</small></div>
+              <div className="kpi"><span>Purchased parts</span><strong>{summary.unique_part_numbers}</strong><small>{summary.purchased_lines} lines</small></div>
+              <div className="kpi"><span>Vendors used</span><strong>{summary.vendors_used}</strong></div>
+              <div className={`kpi ${summary.unpriced_lines ? 'bad' : 'good'}`}><span>Missing prices</span><strong>{summary.unpriced_lines}</strong><small>{summary.priced_lines} priced</small></div>
+            </div>}
+
+            <div className="bom-split">
+              <section className="panel tree-panel"><div className="panel-head"><div><h2><GitBranch size={18} /> BOM hierarchy</h2><p>Click any row to see its vendors, price and sub-components.</p></div>
+                <div className="head-actions"><button className="ghost" onClick={expandAll}>Expand all</button><button className="ghost" onClick={() => setExpanded({})}>Collapse</button></div></div>
+                <div className="search"><Search size={16} /><input placeholder="Search part number, name, vendor, material..." value={bomSearch} onChange={e => setBomSearch(e.target.value)} /></div>
+                {bom.length ? <div className="table-wrap"><table className="data-table bom-table"><thead><tr><th>Component</th><th className="num">Qty</th><th className="num">Total</th><th>Vendor</th><th className="num">Unit cost</th><th className="num">Ext. cost</th></tr></thead>
+                  <tbody>{(searchHits || childrenOf.get(0) || []).map(row)}</tbody></table></div>
+                  : <div className="empty">Upload a STEP assembly file to build the BOM.</div>}
+              </section>
+
+              <section className="panel detail-panel">
+                {!it ? <div className="empty">Select a component in the BOM to see where it sits in the assembly, which vendors supply it and what it costs.</div> : <>
+                  <div className="breadcrumb">{itemDetail.path.map(p => <React.Fragment key={p.id}><button onClick={() => openItem(p.id)}>{p.name}</button><ChevronRight size={13} /></React.Fragment>)}<span>{it.name}</span></div>
+                  <h2 className="detail-title">{it.name}</h2>
+                  <div className="detail-grid">
+                    <div><span>Part number</span><b>{it.part_number || '—'}</b></div>
+                    <div><span>Type</span><b>{it.child_count ? 'Assembly' : 'Purchased part'}</b></div>
+                    <div><span>Item no.</span><b>{it.item_no}</b></div>
+                    <div><span>Material</span><b>{it.material || '—'}</b></div>
+                    <div><span>Qty per parent</span><b>{qty(it.quantity)}</b></div>
+                    <div><span>Total qty per engine</span><b>{qty(it.total_qty)}</b></div>
+                    <div><span>{it.child_count ? 'Rolled-up cost / unit' : 'Unit price'}</span><b>{money(it.unit_cost, it.currency || cur)}</b></div>
+                    <div><span>Extended cost</span><b>{money(it.extended_cost, it.currency || cur)}</b></div>
+                  </div>
+
+                  {itemDetail.children.length > 0 && <><h3>Components ({itemDetail.children.length})</h3>
+                    <table className="data-table"><thead><tr><th>Component</th><th className="num">Qty</th><th>Vendor</th><th className="num">Cost</th></tr></thead>
+                      <tbody>{itemDetail.children.map(c => <tr key={c.id} className="clickable" onClick={() => openItem(c.id)}><td><strong>{c.name}</strong><br /><small className="muted">{c.part_number}{c.child_count ? ` · ${c.child_count} components` : ''}</small></td><td className="num">{qty(c.quantity)}</td><td>{c.child_count ? <span className="muted small">assembly</span> : c.vendor_name || <span className="warn-chip">none</span>}</td><td className="num">{money(c.extended_cost === null ? null : c.unit_cost * c.quantity, cur)}</td></tr>)}</tbody></table></>}
+
+                  {!it.child_count && <><h3>Sourcing — who can supply {it.part_number || 'this part'}</h3>
+                    {!it.part_number ? <div className="empty">Add a part number to this item to match vendor prices.</div>
+                      : itemDetail.quotes.length ? <table className="data-table"><thead><tr><th>Vendor</th><th className="num">Unit price</th><th className="num">Lead</th><th className="num">MOQ</th><th></th></tr></thead>
+                        <tbody>{itemDetail.quotes.map((q, idx) => <tr key={q.vendor_id} className={q.selected ? 'selected-row' : ''}><td><strong>{q.vendor_name}</strong>{idx === 0 && <span className="best">cheapest</span>}<br /><small className="muted">{[q.contact_name, q.phone, q.email].filter(Boolean).join(' · ')}</small></td><td className="num">{money(q.unit_price, q.currency)}</td><td className="num">{q.lead_time_days ?? '—'} d</td><td className="num">{q.moq ?? '—'}</td><td>{q.selected ? <span className="vendor-chip">Selected</span> : <button className="ghost" onClick={() => chooseVendor(q.vendor_id)}>Use</button>}</td></tr>)}</tbody></table>
+                        : <div className="empty warn">No vendor has quoted this part yet. Add a quote below or import a price list.</div>}
+                    {it.part_number && <form className="quote-form" onSubmit={addQuote}>
+                      <select required value={quoteForm.vendor_id} onChange={e => setQuoteForm({ ...quoteForm, vendor_id: e.target.value })}><option value="">Add / update quote from vendor…</option>{vendors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
+                      <input required type="number" min="0" step="0.01" placeholder="Unit price ₹" value={quoteForm.unit_price} onChange={e => setQuoteForm({ ...quoteForm, unit_price: e.target.value })} />
+                      <input type="number" min="0" placeholder="Lead days" value={quoteForm.lead_time_days} onChange={e => setQuoteForm({ ...quoteForm, lead_time_days: e.target.value })} />
+                      <input type="number" min="0" placeholder="MOQ" value={quoteForm.moq} onChange={e => setQuoteForm({ ...quoteForm, moq: e.target.value })} />
+                      <button className="primary" type="submit"><Plus size={14} /> Save</button>
+                    </form>}</>}
+
+                  {itemDetail.where_used.length > 1 && <><h3>Also used in</h3><ul className="where-used">{itemDetail.where_used.map(w => <li key={w.design_id}>{w.design_name} {w.version}</li>)}</ul></>}
+                </>}
+              </section>
+            </div>
+
+            <details className="panel add-item"><summary><Settings2 size={16} /> Add a missing BOM item manually <span className="muted small">— only needed when the STEP file is missing a component (e.g. adhesives, labels, fluids)</span></summary>
+              <form className="form-grid" onSubmit={addPart}>
+                <label>Part / assembly name *<input required value={partForm.name} onChange={e => setPartForm({ ...partForm, name: e.target.value })} /></label>
+                <label>Part number<input value={partForm.part_number} onChange={e => setPartForm({ ...partForm, part_number: e.target.value })} /></label>
+                <label>Parent assembly<select value={partForm.parent_id} onChange={e => setPartForm({ ...partForm, parent_id: e.target.value })}><option value="">Top level</option>{bom.map(b => <option key={b.id} value={b.id}>{'\u00A0'.repeat(b.level * 3)}{b.item_no} {b.name}</option>)}</select></label>
+                <label>Item type<select value={partForm.item_type} onChange={e => setPartForm({ ...partForm, item_type: e.target.value })}><option value="part">Part</option><option value="assembly">Assembly</option></select></label>
+                <label>Quantity per parent<input type="number" min="0.001" step="0.001" value={partForm.quantity} onChange={e => setPartForm({ ...partForm, quantity: e.target.value })} /></label>
+                <label>Material<input value={partForm.material} onChange={e => setPartForm({ ...partForm, material: e.target.value })} /></label>
+                <button className="primary full" type="submit"><Plus size={16} /> Add BOM item</button>
+              </form>
+            </details>
+          </>}
+        </section>
+      </div>}
+      <footer>B2B Procurement & Assembly System <span>MySQL-backed local development build</span></footer>
+    </main>
+  </div>;
+}
+createRoot(document.getElementById('root')).render(<App />);
