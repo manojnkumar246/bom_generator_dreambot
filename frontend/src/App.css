@@ -680,3 +680,26 @@ html, body, #root {
   margin: 0;
   padding: 0;
 }
+
+.sizer { display: flex; flex-direction: column; gap: 16px; }
+.sizer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.sizer-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; min-width: 0; }
+.sizer-card h3 { margin: 0 0 12px; font-size: 1.05rem; }
+.sizer-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.sizer-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; }
+.sizer-form label.inline { flex-direction: row; align-items: center; font-weight: 500; }
+.sizer-form input[type="number"], .sizer-form textarea { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+.sizer-presets, .sizer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.sizer-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 0; }
+.sizer-metrics div { background: #f8fafc; border-radius: 8px; padding: 10px; }
+.sizer-metrics dt { font-size: 0.75rem; color: #64748b; }
+.sizer-metrics dd { margin: 2px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.sizer-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.sizer-row h3 { margin: 0; }
+.sizer-canvas { width: 100%; max-width: 720px; height: auto; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; cursor: grab; touch-action: none; display: block; }
+.sizer-canvas:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.sizer-hint { color: #64748b; font-size: 0.8rem; }
+.sizer-tabs { display: flex; gap: 6px; }
+.sizer-tabs button { padding: 6px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; }
+.sizer-tabs button[aria-selected="true"] { background: #2563eb; color: #fff; border-color: #2563eb; }
+.sizer-code { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow: auto; max-height: 360px; font-size: 0.8rem; }

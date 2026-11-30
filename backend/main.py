@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from . import models, rfq, schemas
 from .bom import router as bom_router
+from .sam_sizer import router as sam_sizer_router
 from .database import engine, get_db
 
 models.Base.metadata.create_all(bind=engine)
@@ -34,6 +35,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Scaler Tool API", lifespan=lifespan)
 app.include_router(bom_router)
+app.include_router(sam_sizer_router)
 
 _cors_origins = [
     "http://localhost:3000", "http://127.0.0.1:3000",

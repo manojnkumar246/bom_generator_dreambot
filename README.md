@@ -193,3 +193,14 @@ rejection; those expected rejections are passing tests, not hidden failures.
 Optional native solid measurement and engine animation are not covered by the
 browser suite. The frontend bundle-size warning and TestClient dependency
 deprecation are reported rather than silently suppressed.
+## SAM Sizer (from `sam-builder-new-version`)
+
+The **SAM Sizer** tab sizes the SAM chassis for a required payload and runtime
+(`alpha = (payload / 10 kg)^(1/3)`; height grows 15% per runtime hour above 2 h),
+estimates mass and inertia, shows a rotatable 3D bounding envelope, and exports a
+URDF link or JSON. API: `GET /api/v1/baseline`, `POST /api/v1/build-sam`
+(numbers or a plain-text prompt such as "carry 35 kg for 5 hours").
+`sample-data/SAM_v3.step` imports through the BOM Generator like any STEP assembly.
+The branch's Gemini-based prompt parser, duplicate standalone server and duplicate
+RFQ-records page were not carried over (regex parsing is used; RFQ history already
+exists under Vendors).

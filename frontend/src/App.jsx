@@ -3,11 +3,12 @@ import ScalerScreen from './components/ScalerScreen';
 import VendorList from './components/VendorList';
 import VendorRegistration from './components/VendorRegistration';
 import ProductFileUpload from './components/ProductFileUpload';
+import SamSizerScreen from './components/SamSizerScreen';
 import './App.css';
 import { API_URL, request } from './api';
 
 const BomWorkspace = lazy(() => import('./components/BomWorkspace'));
-const tabNames = { scaler: 'Scaler Tool', bom: 'BOM Generator', products: 'Products & Data', vendors: 'Vendors', register: 'Register Vendor' };
+const tabNames = { sizer: 'SAM Sizer', scaler: 'Scaler Tool', bom: 'BOM Generator', products: 'Products & Data', vendors: 'Vendors', register: 'Register Vendor' };
 const initialTab = () => {
   const tab = new URLSearchParams(window.location.search).get('tab');
   return Object.hasOwn(tabNames, tab) ? tab : 'scaler';
@@ -106,6 +107,10 @@ function App() {
             Scaler Tool
           </div>
           <ul>
+            <li role="button" aria-label="Open SAM Sizer" tabIndex={0} onKeyDown={e => navKey(e, 'sizer')} className={activeTab === 'sizer' ? 'active' : ''} onClick={() => setActiveTab('sizer')}>
+              {activeTab === 'sizer' && <div className="nav-indicator"></div>}
+              SAM Sizer
+            </li>
             <li role="button" aria-label="Open BOM Generator" tabIndex={0} onKeyDown={e => navKey(e, 'bom')} className={activeTab === 'bom' ? 'active' : ''} onClick={() => setActiveTab('bom')}>
               {activeTab === 'bom' && <div className="nav-indicator"></div>}
               BOM Generator
@@ -182,6 +187,7 @@ function App() {
         <main className="content">
           {vendorError && <div role="alert" className="error-banner">Unable to load vendors: {vendorError} <button type="button" onClick={() => refreshVendors().catch(e => setVendorError(e.message))}>Retry vendor directory</button></div>}
           {activeTab === 'bom' && <Suspense fallback={<p role="status">Loading BOM workspace...</p>}><BomWorkspace onVendorsChanged={refreshVendors} /></Suspense>}
+          {activeTab === 'sizer' && <SamSizerScreen />}
           {activeTab === 'scaler' && <ScalerScreen vendors={vendors} />}
           {activeTab === 'vendors' && <VendorList vendors={vendors} onAddVendor={handleAddVendor} onVendorsChanged={refreshVendors} />}
           {activeTab === 'register' && (
