@@ -1,137 +1,98 @@
-import React, { useState } from 'react';
-import { request } from '../api';
+import React, { useEffect, useRef, useState } from 'react';
+import { API_URL, request } from '../api';
+
+const fileTypes = [
+  ['GLB', '3D Model', '.glb'],
+  ['Guide', 'Guide / documentation', '.pdf,.doc,.docx'],
+  ['BOM', 'Bill of Materials', '.csv,.xlsx'],
+  ['Gerber', 'Gerber archive', '.zip'],
+  ['Images', 'Image / render', '.png,.jpg,.jpeg,.webp,.gif,.bmp'],
+];
 
 export default function ProductFileUpload() {
-  const [productName, setProductName] = useState('');
-  const [productDescription, setProductDescription] = useState('');
-  const [files, setFiles] = useState({
-    GLB: null,
-    Guide: null,
-    BOM: null,
-    Gerber: null,
-    Images: null
-  });
-  const [success, setSuccess] = useState(false);
+  const [products, setProducts] = useState([]);
+  const [productId, setProductId] = useState('');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [success, setSuccess] = useState('');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [listLoading, setListLoading] = useState(true);
+  const form = useRef(null);
 
-  const handleFileChange = (type, e) => {
-    setFiles(prev => ({ ...prev, [type]: e.target.files[0] }));
-  };
+  useEffect(() => {
+    let active = true;
+    request('/products').then(data => { if (active) setProducts(data); })
+      .catch(e => { if (active) setError(e.message); })
+      .finally(() => { if (active) setListLoading(false); });
+    return () => { active = false; };
+  }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!productName) {
-      alert("Product Name is required!");
-      return;
-    }
-    
-    setLoading(true);
-
+  async function refresh() {
+    setListLoading(true); setError('');
+    try { setProducts(await request('/products')); }
+    catch (e) { setError(e.message); }
+    finally { setListLoading(false); }
+  }
+  function choose(id) {
+    setProductId(id); setSuccess(''); setError('');
+    const product = products.find(p => p.id === id);
+    setName(product?.name || ''); setDescription(product?.description || '');
+    form.current.reset();
+  }
+  async function submit(e) {
+    e.preventDefault(); setLoading(true); setError(''); setSuccess('');
     try {
-      // 1. Create Product
-      const product = await request('/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          id: `PROD-${Date.now()}`,
-          name: productName, 
-          description: productDescription 
-        })
-      });
-
-      // 2. Upload Files
-      for (const [type, file] of Object.entries(files)) {
-        if (file) {
-          const formData = new FormData();
-          formData.append('file_type', type);
-          formData.append('file', file);
-          
-          await request(`/products/${product.id}/files`, {
-            method: 'POST',
-            body: formData
-          });
-        }
+      const body = new FormData();
+      body.append('name', name.trim()); body.append('description', description);
+      if (productId) body.append('product_id', productId);
+      for (const [type] of fileTypes) {
+        const file = form.current.elements.namedItem(type).files[0];
+        if (file) { body.append('file_types', type); body.append('files', file); }
       }
-
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 4000);
-      setProductName('');
-      setProductDescription('');
-      setFiles({ GLB: null, Guide: null, BOM: null, Gerber: null, Images: null });
-      
-    } catch (err) {
-      alert("Error creating product and uploading files");
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="form-container" style={{ padding: 0, border: 'none', boxShadow: 'none' }}>
-      {success && <div className="success-banner">Product and files successfully uploaded! Ready for RFQ.</div>}
-      
-      <form onSubmit={handleSubmit}>
+      await request('/products/upload', { method: 'POST', body });
+      const saved = await request('/products');
+      setProducts(saved);
+      setProductId(''); setName(''); setDescription('');
+      form.current.reset();
+      setSuccess('Product and selected files successfully uploaded. Package data is saved; nothing has been sent to a supplier.');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  }
+  return <div>
+    {success && <div role="status" className="success-banner">{success}</div>}
+    {error && <div role="alert" className="error-banner">{error}</div>}
+    <form ref={form} onSubmit={submit}>
+      <fieldset className="form-fields" disabled={loading}>
         <div className="form-grid">
-          <div className="form-group full-width">
-            <label>Product Name <span className="required">*</span></label>
-            <input 
-              type="text" 
-              placeholder="e.g. SAM Robot Arm v2" 
-              value={productName} 
-              onChange={e => setProductName(e.target.value)} 
-              required 
-            />
-          </div>
-          <div className="form-group full-width">
-            <label>Description</label>
-            <input 
-              type="text" 
-              placeholder="Optional description of the product" 
-              value={productDescription} 
-              onChange={e => setProductDescription(e.target.value)} 
-            />
-          </div>
+          <label className="form-group full-width">Create or update product
+            <select aria-label="Create or update product" value={productId} onChange={e => choose(e.target.value)}>
+              <option value="">Create new product</option>{products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}
+            </select>
+          </label>
+          <label className="form-group full-width">Product Name *
+            <input required maxLength={200} placeholder="e.g. SAM Robot Arm v2" value={name} onChange={e => setName(e.target.value)} />
+          </label>
+          <label className="form-group full-width">Description
+            <input placeholder="Optional description of the product" value={description} onChange={e => setDescription(e.target.value)} />
+          </label>
         </div>
-
-        <div className="services-section" style={{ marginTop: '20px' }}>
-          <h3>Required RFQ Files</h3>
-          <p className="section-desc">Upload the 5 essential data types required to automatically generate an RFQ for vendors.</p>
-          
-          <div className="form-grid" style={{ marginTop: '16px' }}>
-            <div className="form-group">
-              <label>1. 3D Model (.GLB)</label>
-              <input type="file" accept=".glb" onChange={(e) => handleFileChange('GLB', e)} />
-            </div>
-            
-            <div className="form-group">
-              <label>2. Step-by-step Guide (PDF/Doc)</label>
-              <input type="file" accept=".pdf,.doc,.docx" onChange={(e) => handleFileChange('Guide', e)} />
-            </div>
-
-            <div className="form-group">
-              <label>3. Bill of Materials (BOM)</label>
-              <input type="file" accept=".csv,.xlsx" onChange={(e) => handleFileChange('BOM', e)} />
-            </div>
-
-            <div className="form-group">
-              <label>4. Gerber Files (PCBs) - ZIP</label>
-              <input type="file" accept=".zip" onChange={(e) => handleFileChange('Gerber', e)} />
-            </div>
-
-            <div className="form-group full-width">
-              <label>5. Images / Renders</label>
-              <input type="file" accept="image/*" onChange={(e) => handleFileChange('Images', e)} />
-            </div>
-          </div>
-        </div>
-
-        <div className="form-actions" style={{ marginTop: '24px' }}>
-          <button type="submit" className="btn btn-primary submit-btn" disabled={loading}>
-            {loading ? 'Uploading...' : 'Save Product & Upload Data'}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
+        <h3>RFQ attachments</h3>
+        <p>Upload genuine engineering files. Only uploaded attachments are included in RFQs; missing formats are never fabricated. Maximum combined upload: 100 MB.</p>
+        <div className="form-grid">{fileTypes.map(([type, label, accept]) => <label key={type} className="form-group">{label}<input type="file" name={type} accept={accept} /></label>)}</div>
+        <div className="form-actions"><button type="submit" className="btn btn-primary">{loading ? 'Uploading...' : 'Save Product & Upload Data'}</button></div>
+      </fieldset>
+    </form>
+    <section className="saved-records">
+      <div className="section-toolbar"><h3>Saved products</h3><button className="btn btn-secondary" disabled={listLoading || loading} onClick={refresh}>{listLoading ? 'Loading...' : 'Refresh products'}</button></div>
+      {!listLoading && !products.length && <p>No products saved yet.</p>}
+      {products.map(product => <article className="product-card" key={product.id}>
+        <div className="section-toolbar"><div><h4>{product.name}</h4><small>{product.id}</small></div><button className="btn btn-secondary" disabled={loading} onClick={() => { choose(product.id); form.current.scrollIntoView({ behavior: 'smooth' }); }}>Edit / add files</button></div>
+        {product.description && <p>{product.description}</p>}
+        {!product.files.length ? <p>No files attached. Add files before preparing a product RFQ.</p> : <ul>{product.files.map(file => <li key={file.id}>
+          {file.file_type}: <a href={`${API_URL}/products/${encodeURIComponent(product.id)}/files/${file.id}`} download>{file.filename || file.file_type}</a>
+        </li>)}</ul>}
+      </article>)}
+    </section>
+  </div>;
 }

@@ -8,7 +8,7 @@ export async function request(path, options = {}) {
     const detail = body?.detail ?? body?.error;
     const message = typeof detail === 'string' ? detail
       : Array.isArray(detail) ? detail.map(item => `${item.loc?.join('.')}: ${item.msg}`).join('; ')
-      : detail?.message ? `${detail.message} ${(detail.errors || []).join('; ')}`
+      : detail?.message ? `${detail.message} ${(detail.errors || []).map(item => typeof item === 'string' ? item : `Row ${item.row}: ${item.error}`).join('; ')}`
       : `Request failed (${response.status})`;
     throw new Error(message);
   }

@@ -58,11 +58,45 @@ integrated STEP workflow. The original matrix remains under **Part Scalability**
 API documentation: **http://127.0.0.1:8000/docs**.
 Health check: **http://127.0.0.1:8000/api/health**.
 
+The header's **System status** checks the live API/database. **Workspace
+information** describes the current local workspace; it does not pretend a user
+has signed in.
+
 The Vite development server proxies API requests to port 8000, including product
 uploads and RFQ downloads. To use a different backend, set `API_PROXY_TARGET`
 before starting Vite. For a separately hosted frontend build, set `VITE_API_URL`
 at build time to the backend origin. `npm run preview` only previews the static
 build; it does not provide the development API proxy.
+
+## Scaler, vendors, products and RFQs
+
+- **Part Scalability** supports previous/next pages, search, model/category filters,
+  reset, page selection, cross-page selection, manual additions and Excel export.
+  Additions and assignments are saved through the parts API and survive reloads.
+  The original 73-line starting BOM is initialized only when the parts table is
+  empty; existing records are never overwritten by that initialization.
+- **Vendors > Import CSV** imports a vendor directory, separately from BOM supplier
+  price lists. Required column: `company_name` (`vendor_name`/`name` also accepted).
+  Optional: `vendor_id,email,whatsapp_number,cin,gst_number,address,services`.
+  Separate services with semicolons. Invalid rows reject the entire import.
+  Existing vendor IDs/names are updated without creating duplicates. Limits:
+  UTF-8 CSV, 2 MB, 20,000 rows. Registered contacts are not replaced with invented
+  addresses, ratings or lead times. New databases are not seeded with demo vendors.
+- **Products & Data** lists saved products and offers **Edit / add files** and
+  attachment downloads. Creating/updating a product with attachments is atomic:
+  invalid files do not create a partial product or discard existing files. Supported
+  uploads: GLB, PDF/DOC/DOCX, CSV/XLSX, Gerber ZIP and PNG/JPEG/GIF/WebP/BMP.
+  Maximum combined upload: 100 MB. File types and basic format signatures are
+  checked; the application does not certify the engineering correctness of uploads.
+- **Prepare RFQ Package** works from selected scaler parts or a specific saved
+  product's attachments. It packages real uploaded files, a generated BOM when
+  parts are selected, a manifest and a factual cover letter. Missing attachments
+  are listed, never replaced with fabricated CAD/PCB files, images or tolerances.
+  IDs are unique, and batch quantity and notes are recorded.
+- RFQ records say **Prepared - not sent**. Download the ZIP, then use **Open email
+  draft** or **Open WhatsApp draft** and attach the downloaded ZIP manually.
+  Draft links appear only when real usable vendor contacts exist. No automatic
+  delivery, fake contact details or successful-dispatch claim is made.
 
 ## Try the complete engine workflow
 
@@ -122,10 +156,15 @@ data. Optional environment variables:
 
 - `DATABASE_URL`: SQLAlchemy database URL, default `sqlite:///./scaler_tool.db`.
 - `BOM_UPLOAD_DIR`: STEP storage directory, default `uploads/bom`.
+- `PRODUCT_UPLOAD_DIR`: product attachment directory, default `uploads`.
+- `RFQ_DIR`: generated package directory, default `<PRODUCT_UPLOAD_DIR>/rfqs`.
+- `CORS_ALLOWED_ORIGINS`: optional comma-separated explicit frontend origins.
+  By default browser API access is allowed only from loopback origins, not `*`.
 
-This is a local-development application, not an authenticated public service.
-Bind it to loopback as shown above. The existing RFQ workflow generates ZIP
-packages and delivery links; it does not verify actual email/WhatsApp delivery.
+**Production release blocker:** customer authentication/authorization has not
+been selected or implemented. This remains a local-only application, not an
+authenticated public service. Bind it to loopback as shown above. Passing workflow
+tests is not permission to expose it publicly. Real delivery remains a manual action.
 
 ## Validation
 
@@ -145,9 +184,12 @@ API tests use isolated SQLite databases and temporary uploads. Browser tests
 start their own API/frontend on ports **18080/18173** and use ignored
 `frontend\test-results` data, not your working database. They exercise supplier
 imports, engine upload, tree/search, supplier changes, manual parts/quotes,
-Excel downloads, reload persistence, invalid revisions and retained main flows.
-They never contact real suppliers.
+Excel downloads, reload persistence, invalid revisions, every scaler category,
+paging/selection, directory CSV imports, product updates/downloads, actual RFQ
+contents, header controls and visible failure recovery. They never contact real
+suppliers. Negative tests deliberately submit invalid input and assert a clean
+rejection; those expected rejections are passing tests, not hidden failures.
 
 Optional native solid measurement and engine animation are not covered by the
-browser suite. Existing main lint warnings and its bundle-size warning are
-reported rather than silently suppressed.
+browser suite. The frontend bundle-size warning and TestClient dependency
+deprecation are reported rather than silently suppressed.

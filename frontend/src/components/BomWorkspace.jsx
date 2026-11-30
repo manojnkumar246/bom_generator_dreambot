@@ -18,6 +18,10 @@ export default function BomWorkspace({ onVendorsChanged }) {
   const [itemDetail, setItemDetail] = useState(null);
   const [itemLoading, setItemLoading] = useState(false);
   const itemRequest = useRef(0);
+  const designRequest = useRef(0);
+  const vendorRequest = useRef(0);
+  const [designLoading, setDesignLoading] = useState(false);
+  const [vendorLoading, setVendorLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -38,11 +42,23 @@ export default function BomWorkspace({ onVendorsChanged }) {
     setError('');
     const [v, d] = await Promise.all([request('/api/vendors'), request('/api/designs')]);
     setVendors(v); setDesigns(d);
-    onVendorsChanged?.();
+    await onVendorsChanged?.();
+    if (vendorParts) {
+      const current = v.find(vendor => vendor.id === vendorParts.vendor.id);
+      if (current) await showVendorParts(current);
+    }
     if (reloadDesign && selected) await loadDesign(selected, true);
   }
   async function loadDesign(id, keepState = false) {
+    const requestId = ++designRequest.current;
+    setDesignLoading(true);
+    if (!keepState) {
+      itemRequest.current += 1;
+      setItemDetail(null); setItemLoading(false);
+    }
+    try {
     const [detail, data] = await Promise.all([request(`/api/designs/${id}`), request(`/api/designs/${id}/bom`)]);
+    if (requestId !== designRequest.current) return;
     setSelected(Number(id));
     setDesignDetail(detail); setBom(data.items); setSummary(data.summary);
     if (!keepState) {
@@ -54,6 +70,8 @@ export default function BomWorkspace({ onVendorsChanged }) {
       setItemDetail(null);
       setExpanded(Object.fromEntries(data.items.filter(i => i.level === 0).map(i => [i.id, true])));
     } else if (itemDetail) await openItem(itemDetail.item.id);
+    } catch (e) { if (requestId === designRequest.current) throw e; }
+    finally { if (requestId === designRequest.current) setDesignLoading(false); }
   }
   async function openItem(id) {
     const requestId = ++itemRequest.current;
@@ -120,12 +138,18 @@ export default function BomWorkspace({ onVendorsChanged }) {
     catch (e) { fail(e); } finally { setBusy(false); }
   }
   async function importPriceList(e) {
-    e.preventDefault(); if (!csvFile) return; setError(''); setNotice(''); setBusy(true);
-    try { const fd = new FormData(); fd.append('csvFile', csvFile); const r = await request('/api/vendor-parts/import', { method: 'POST', body: fd }); setCsvFile(null); await refresh(); setNotice(r.message + (r.errors?.length ? ` ${r.errors.length} rows skipped: ${r.errors.join('; ')}` : '')); }
+    e.preventDefault(); const form = e.currentTarget; if (!csvFile) return; setError(''); setNotice(''); setBusy(true);
+    try { const fd = new FormData(); fd.append('csvFile', csvFile); const r = await request('/api/vendor-parts/import', { method: 'POST', body: fd }); await refresh(); setCsvFile(null); form.reset(); setNotice(r.message); }
     catch (e) { fail(e); } finally { setBusy(false); }
   }
   async function showVendorParts(v) {
-    try { setVendorParts({ vendor: v, parts: await request(`/api/vendors/${v.id}/parts`) }); } catch (e) { fail(e); }
+    const requestId = ++vendorRequest.current;
+    setVendorLoading(true); setVendorParts(null);
+    try {
+      const parts = await request(`/api/vendors/${v.id}/parts`);
+      if (requestId === vendorRequest.current) setVendorParts({ vendor: v, parts });
+    } catch (e) { if (requestId === vendorRequest.current) throw e; }
+    finally { if (requestId === vendorRequest.current) setVendorLoading(false); }
   }
   async function addDesign(e) {
     e.preventDefault(); setError(''); setNotice(''); setBusy(true);
@@ -133,9 +157,9 @@ export default function BomWorkspace({ onVendorsChanged }) {
     catch (e) { fail(e); } finally { setBusy(false); }
   }
   async function uploadStep(e) {
-    e.preventDefault(); if (!selected || !stepFile) return;
+    e.preventDefault(); const form = e.currentTarget; if (!selected || !stepFile) return;
     setLoading(true); setError(''); setNotice('');
-    try { const fd = new FormData(); fd.append('stepFile', stepFile); const r = await request(`/api/designs/${selected}/upload`, { method: 'POST', body: fd }); setStepFile(null); await refresh(false); await loadDesign(selected); setNotice(r.message); }
+    try { const fd = new FormData(); fd.append('stepFile', stepFile); const r = await request(`/api/designs/${selected}/upload`, { method: 'POST', body: fd }); await refresh(false); await loadDesign(selected); form.reset(); setNotice(r.message); }
     catch (e) { fail(e); } finally { setLoading(false); }
   }
   async function addPart(e) {
@@ -151,7 +175,7 @@ export default function BomWorkspace({ onVendorsChanged }) {
     catch (e) { fail(e); } finally { setBusy(false); }
   }
   async function addQuote(e) {
-    e.preventDefault(); setError(''); setBusy(true);
+    e.preventDefault(); setError(''); setNotice(''); setBusy(true);
     try {
       await request('/api/vendor-parts', json('POST', { ...quoteForm, part_number: itemDetail.item.part_number, currency: summary.currency }));
       await refresh(); setNotice('Quote saved.');
@@ -172,10 +196,11 @@ export default function BomWorkspace({ onVendorsChanged }) {
       <button role="tab" aria-selected={tab === 'vendors'} className={tab === 'vendors' ? 'primary' : 'ghost'} onClick={() => setTab('vendors')}><Building2 size={18} /> Supplier Pricing</button>
     </div>
     <div className="workspace-main">
-      <header className="topbar"><div><div className="eyebrow">B2B PROCUREMENT & ASSEMBLY SYSTEM</div><h1>{tab === 'designs' ? 'Design Machine BOM' : 'Vendor Directory'}</h1><p>{tab === 'designs' ? 'Upload a STEP assembly, explore its full part hierarchy, choose vendors and export the costed BOM.' : 'Manage suppliers and import their price lists.'}</p></div><button className="icon-button" onClick={() => refresh().catch(fail)} disabled={busy || loading} title="Refresh"><RefreshCw size={18} /></button></header>
+      <header className="topbar"><div><div className="eyebrow">B2B PROCUREMENT & ASSEMBLY SYSTEM</div><h1>{tab === 'designs' ? 'Design Machine BOM' : 'Vendor Directory'}</h1><p>{tab === 'designs' ? 'Upload a STEP assembly, explore its full part hierarchy, choose vendors and export the costed BOM.' : 'Manage suppliers and import their price lists.'}</p></div><button className="icon-button" onClick={() => refresh().catch(fail)} disabled={busy || loading || designLoading || vendorLoading} title="Refresh"><RefreshCw size={18} /></button></header>
       {error && <div className="alert error" role="alert"><X size={17} />{error}<button onClick={() => setError('')}>Dismiss</button></div>}
       {notice && <div className="alert success" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
-      <fieldset className="workspace-fields" disabled={busy || loading}>
+      {designLoading && <p role="status">Loading design...</p>}
+      <fieldset className="workspace-fields" disabled={busy || loading || designLoading}>
 
       {tab === 'vendors' ? <div className="two-col">
         <div className="stack">
@@ -196,7 +221,8 @@ export default function BomWorkspace({ onVendorsChanged }) {
         </div>
         <section className="panel"><div className="panel-head"><div><h2>Vendor directory <span className="count">{vendors.length}</span></h2><p>Click a vendor to see the parts and prices they quote.</p></div></div>
           <div className="search"><Search size={16} /><input placeholder="Search vendors..." value={search} onChange={e => setSearch(e.target.value)} /></div>
-          <div className="vendor-list">{filteredVendors.map(v => <button className={`vendor-card clickable ${vendorParts?.vendor.id === v.id ? 'selected' : ''}`} key={v.id} onClick={() => showVendorParts(v)}><div className="avatar">{v.name.slice(0, 1).toUpperCase()}</div><div className="vendor-info"><strong>{v.name}</strong><span>{v.category || 'Uncategorized'} · {v.contact_name || 'No contact'}</span><small>{v.email || v.phone || v.whatsapp_number || 'No contact details'}</small></div><span className="count">{v.part_count} parts</span></button>)}{!filteredVendors.length && <div className="empty">No vendors yet. Import a price list or add one.</div>}</div>
+          <div className="vendor-list">{filteredVendors.map(v => <button className={`vendor-card clickable ${vendorParts?.vendor.id === v.id ? 'selected' : ''}`} key={v.id} onClick={() => showVendorParts(v).catch(fail)}><div className="avatar">{v.name.slice(0, 1).toUpperCase()}</div><div className="vendor-info"><strong>{v.name}</strong><span>{v.category || 'Uncategorized'} · {v.contact_name || 'No contact'}</span><small>{v.email || v.phone || v.whatsapp_number || 'No contact details'}</small></div><span className="count">{v.part_count} parts</span></button>)}{!filteredVendors.length && <div className="empty">No vendors yet. Import a price list or add one.</div>}</div>
+          {vendorLoading && <p role="status">Loading supplier prices...</p>}
           {vendorParts && <div className="vendor-parts"><h3>{vendorParts.vendor.name} — price list</h3>
             {vendorParts.parts.length ? <table className="data-table"><thead><tr><th>Part number</th><th>Description</th><th className="num">Unit price</th><th className="num">Lead time</th><th className="num">MOQ</th></tr></thead>
               <tbody>{vendorParts.parts.map(p => <tr key={p.id}><td>{p.part_number}</td><td>{p.part_name || <span className="muted">not in any BOM yet</span>}</td><td className="num">{money(p.unit_price, p.currency)}</td><td className="num">{p.lead_time_days ?? '—'} d</td><td className="num">{p.moq ?? '—'}</td></tr>)}</tbody></table>
@@ -256,7 +282,7 @@ export default function BomWorkspace({ onVendorsChanged }) {
                         <tbody>{itemDetail.quotes.map(q => <tr key={q.vendor_id} className={q.selected ? 'selected-row' : ''}><td><strong>{q.vendor_name}</strong>{!q.is_active && <span className="warn-chip">Inactive</span>}<br /><small className="muted">{[q.contact_name, q.phone, q.email].filter(Boolean).join(' · ')}</small></td><td className="num">{money(q.unit_price, q.currency)}</td><td className="num">{q.lead_time_days ?? '—'} d</td><td className="num">{q.moq ?? '—'}</td><td>{q.selected ? <span className="vendor-chip">Selected</span> : <button className="ghost" disabled={!q.is_active || q.currency !== cur} title={q.currency !== cur ? `Design currency is ${cur}` : ''} onClick={() => chooseVendor(q.vendor_id)}>Use</button>}</td></tr>)}</tbody></table>
                         : <div className="empty warn">No vendor has quoted this part yet. Add a quote below or import a price list.</div>}
                     {it.part_number && <form className="quote-form" onSubmit={addQuote}>
-                      <select required value={quoteForm.vendor_id} onChange={e => setQuoteForm({ ...quoteForm, vendor_id: e.target.value })}><option value="">Add / update quote from vendor…</option>{vendors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
+                      <select aria-label="Quote vendor" required value={quoteForm.vendor_id} onChange={e => setQuoteForm({ ...quoteForm, vendor_id: e.target.value })}><option value="">Add / update quote from vendor…</option>{vendors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
                       <input required type="number" min="0" step="0.01" placeholder={`Unit price ${cur}`} value={quoteForm.unit_price} onChange={e => setQuoteForm({ ...quoteForm, unit_price: e.target.value })} />
                       <input type="number" min="0" placeholder="Lead days" value={quoteForm.lead_time_days} onChange={e => setQuoteForm({ ...quoteForm, lead_time_days: e.target.value })} />
                       <input type="number" min="0" placeholder="MOQ" value={quoteForm.moq} onChange={e => setQuoteForm({ ...quoteForm, moq: e.target.value })} />
@@ -272,8 +298,8 @@ export default function BomWorkspace({ onVendorsChanged }) {
               <form className="form-grid" onSubmit={addPart}>
                 <label>Part / assembly name *<input required value={partForm.name} onChange={e => setPartForm({ ...partForm, name: e.target.value })} /></label>
                 <label>Part number<input value={partForm.part_number} onChange={e => setPartForm({ ...partForm, part_number: e.target.value })} /></label>
-                <label>Parent assembly<select value={partForm.parent_id} onChange={e => setPartForm({ ...partForm, parent_id: e.target.value })}><option value="">Top level</option>{bom.map(b => <option key={b.id} value={b.id}>{'\u00A0'.repeat(b.level * 3)}{b.item_no} {b.name}</option>)}</select></label>
-                <label>Item type<select value={partForm.item_type} onChange={e => setPartForm({ ...partForm, item_type: e.target.value })}><option value="part">Part</option><option value="assembly">Assembly</option></select></label>
+                <label>Parent assembly<select aria-label="Parent assembly" value={partForm.parent_id} onChange={e => setPartForm({ ...partForm, parent_id: e.target.value })}><option value="">Top level</option>{bom.map(b => <option key={b.id} value={b.id}>{'\u00A0'.repeat(b.level * 3)}{b.item_no} {b.name}</option>)}</select></label>
+                <label>Item type<select aria-label="Item type" value={partForm.item_type} onChange={e => setPartForm({ ...partForm, item_type: e.target.value })}><option value="part">Part</option><option value="assembly">Assembly</option></select></label>
                 <label>Quantity per parent<input type="number" min="0.001" step="0.001" value={partForm.quantity} onChange={e => setPartForm({ ...partForm, quantity: e.target.value })} /></label>
                 <label>Material<input value={partForm.material} onChange={e => setPartForm({ ...partForm, material: e.target.value })} /></label>
                 <button className="primary full" type="submit"><Plus size={16} /> Add BOM item</button>

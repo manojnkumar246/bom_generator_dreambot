@@ -15,6 +15,9 @@ export default defineConfig({
       '/products': api,
       '/services': api,
       '/rfq': api,
+      '/import': api,
+      '/docs': api,
+      '/openapi.json': api,
     },
   },
 })

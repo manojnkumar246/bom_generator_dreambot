@@ -22,6 +22,8 @@ export default defineConfig({
       env: {
         DATABASE_URL: `sqlite:///${path.resolve('test-results', 'e2e.sqlite3')}`,
         BOM_UPLOAD_DIR: path.resolve('test-results', 'uploads'),
+        PRODUCT_UPLOAD_DIR: path.resolve('test-results', 'product-uploads'),
+        RFQ_DIR: path.resolve('test-results', 'rfqs'),
       },
     },
     {

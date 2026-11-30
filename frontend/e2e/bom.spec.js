@@ -56,7 +56,7 @@ test('import engine, inspect hierarchy, choose supplier, add item, export and re
   await page.getByPlaceholder('Lead days').fill('3');
   await page.getByPlaceholder('MOQ', { exact: true }).fill('1');
   await page.locator('.quote-form').getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Quote saved');
+  await expect(page.locator('.alert.success[role="status"]')).toContainText('Quote saved');
   await expect(page.locator('.kpi').filter({ hasText: 'Missing prices' })).toContainText('0');
   await page.reload();
   await page.locator('.design-item').filter({ hasText: name }).click();

@@ -1,9 +1,9 @@
-import React, { useState, useMemo } from 'react';
-import { vendors as defaultVendors } from './mockData';
+import React, { useState, useMemo, useEffect } from 'react';
 import { parts as bomParts } from './bomData';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import * as XLSX from 'xlsx';
 import RFQModal from './RFQModal';
+import { request } from '../api';
 
 // Icons
 const GearIcon = () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/><circle cx="12" cy="12" r="3"/></svg>;
@@ -13,8 +13,33 @@ const BoxIcon = () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none
 
 const COLORS = ['#3b82f6', '#a855f7', '#f97316', '#94a3b8'];
 
-export default function ScalerScreen({ vendors = defaultVendors }) {
-  const [parts, setParts] = useState(bomParts);
+const partFromApi = p => ({
+  ...p, partId: p.part_id, partName: p.part_name, partNumber: p.part_number,
+  scalabilityType: p.scalability_type, vendorId: p.vendor_id || '', sheet: p.source_sheet
+});
+const partPayload = p => ({
+  part_id: p.partId, part_name: p.partName.trim(), part_number: p.partNumber,
+  description: p.description, scalability_type: p.scalabilityType,
+  vendor_id: p.vendorId || null, source_sheet: p.sheet
+});
+
+export default function ScalerScreen({ vendors = [] }) {
+  const [parts, setParts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    let active = true;
+    request('/parts').then(data => data.length || !active ? data : request('/parts/bootstrap', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bomParts.map(partPayload))
+    })).then(data => { if (active) { setParts(data.map(partFromApi)); setLoading(false); } })
+      .catch(e => { if (active) { setError(e.message); setLoading(false); } });
+    return () => { active = false; };
+  }, [reload]);
   
   // States for toolbar
   const [modelFilter, setModelFilter] = useState('ALL'); // ALL, ALPHA, SAM
@@ -26,22 +51,9 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
   const [editingPart, setEditingPart] = useState(null);
 
   // RFQ Modal State
-  const [showRFQModal, setShowRFQModal] = useState(false);
-  const [rfqParts, setRfqParts] = useState([]);
+  const [showRFQModal, setShowRFQModal] = useState(() => new URLSearchParams(window.location.search).get('rfq') === 'open');
+  const [rfqParts, setRfqParts] = useState(() => new URLSearchParams(window.location.search).get('rfq') === 'open' ? bomParts.slice(0, 2) : []);
   const [rfqVendorId, setRfqVendorId] = useState('');
-
-  // Support direct link/preview of RFQ modal
-  React.useEffect(() => {
-    try {
-      const p = new URLSearchParams(window.location.search);
-      if (p.get('rfq') === 'open') {
-        const sample = bomParts.slice(0, 2);
-        setRfqParts(sample);
-        setRfqVendorId(vendors[0]?.vendorId || 'VEN-001');
-        setShowRFQModal(true);
-      }
-    } catch {}
-  }, [vendors]);
 
   // Form State
   const [scalabilityForm, setScalabilityForm] = useState('');
@@ -68,6 +80,10 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
       return matchModel && matchSearch && matchScale;
     });
   }, [parts, modelFilter, searchQuery, scalabilityFilter]);
+  const pageCount = Math.max(1, Math.ceil(filteredParts.length / 10));
+  const currentPage = Math.min(page, pageCount);
+  const pageParts = filteredParts.slice((currentPage - 1) * 10, currentPage * 10);
+  const pageIds = pageParts.map(p => p.partId);
 
   // Summaries
   const totalParts = parts.length;
@@ -95,6 +111,7 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
   };
 
   const handleEdit = (part) => {
+    setError('');
     setEditingPart(part);
     setScalabilityForm(part.scalabilityType !== 'Not Assigned' ? part.scalabilityType : '');
     setVendorForm(part.vendorId);
@@ -106,30 +123,38 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
     setShowRFQModal(true);
   };
 
-  const handleSave = () => {
-    setParts(parts.map(p => 
-      p.partId === editingPart.partId 
-        ? { ...p, scalabilityType: scalabilityForm || 'Not Assigned', vendorId: vendorForm }
-        : p
-    ));
-    setEditingPart(null);
+  const handleSave = async e => {
+    e.preventDefault();
+    setSaving(true); setError('');
+    try {
+      const updated = await request(`/parts/${encodeURIComponent(editingPart.partId)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(partPayload({ ...editingPart, scalabilityType: scalabilityForm || 'Not Assigned', vendorId: vendorForm }))
+      });
+      setParts(current => current.map(p => p.partId === updated.part_id ? partFromApi(updated) : p));
+      setEditingPart(null);
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
 
-  const handleAddPart = () => {
-    if (!newPartForm.partName) {
-      alert("Part Name is required");
-      return;
-    }
+  const handleAddPart = async e => {
+    e.preventDefault();
     const newPart = {
       ...newPartForm,
-      partId: `PART-${Date.now()}`,
+      partId: `PART-${crypto.randomUUID()}`,
       scalabilityType: 'Not Assigned',
       vendorId: '',
       sheet: 'Manual Entry'
     };
-    setParts([newPart, ...parts]);
-    setShowAddPartModal(false);
-    setNewPartForm({ partName: '', partNumber: 'ALPHA', description: '' });
+    setSaving(true); setError('');
+    try {
+      const saved = await request('/parts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(partPayload(newPart))
+      });
+      setParts(current => [partFromApi(saved), ...current]);
+      setPage(1); setSearchQuery(''); setModelFilter('ALL'); setScalabilityFilter('All');
+      setShowAddPartModal(false);
+      setNewPartForm({ partName: '', partNumber: 'ALPHA', description: '' });
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
   };
 
   const handleExport = () => {
@@ -171,7 +196,9 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
   };
 
   return (
-    <div>
+    <div onKeyDown={e => { if (e.key === 'Escape' && !saving) { setEditingPart(null); setShowAddPartModal(false); } }}>
+      {error && !editingPart && !showAddPartModal && <div role="alert" className="error-banner">{error} <button type="button" onClick={() => { setError(''); setLoading(true); setReload(n => n + 1); }}>Reload parts</button></div>}
+      {loading && <p role="status">Loading saved parts...</p>}
       {/* PAGE HEADER */}
       <div className="page-header">
         <div className="page-icon"><GearIcon /></div>
@@ -245,18 +272,18 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
         <div className="toolbar-left">
           <span className="toolbar-label">Model / Product</span>
           <div className="model-toggle">
-            <button className={`toggle-btn ${modelFilter === 'ALPHA' ? 'active' : ''}`} onClick={() => setModelFilter(modelFilter === 'ALPHA' ? 'ALL' : 'ALPHA')}>ALPHA</button>
-            <button className={`toggle-btn ${modelFilter === 'SAM' ? 'active' : ''}`} onClick={() => setModelFilter(modelFilter === 'SAM' ? 'ALL' : 'SAM')}>SAM</button>
+            <button className={`toggle-btn ${modelFilter === 'ALPHA' ? 'active' : ''}`} onClick={() => { setModelFilter(modelFilter === 'ALPHA' ? 'ALL' : 'ALPHA'); setPage(1); }}>ALPHA</button>
+            <button className={`toggle-btn ${modelFilter === 'SAM' ? 'active' : ''}`} onClick={() => { setModelFilter(modelFilter === 'SAM' ? 'ALL' : 'SAM'); setPage(1); }}>SAM</button>
           </div>
         </div>
         
         <div className="toolbar-right">
           <div className="search-box">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" placeholder="Search part name, part number or description..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+            <input aria-label="Search parts" type="text" placeholder="Search part name, part number or description..." value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }} />
           </div>
           
-          <select className="filter-select" value={scalabilityFilter} onChange={(e) => setScalabilityFilter(e.target.value)}>
+          <select aria-label="Filter scalability" className="filter-select" value={scalabilityFilter} onChange={(e) => { setScalabilityFilter(e.target.value); setPage(1); }}>
             <option value="All">Scalability Type: All</option>
             <option value="Customizable DreamBot Part">Customizable</option>
             <option value="Fixed DreamBot Part">Fixed</option>
@@ -264,7 +291,7 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
             <option value="Not Assigned">Not Assigned</option>
           </select>
           
-          <button className="reset-btn" onClick={() => { setSearchQuery(''); setScalabilityFilter('All'); setModelFilter('ALL'); }}>
+          <button className="reset-btn" onClick={() => { setSearchQuery(''); setScalabilityFilter('All'); setModelFilter('ALL'); setPage(1); }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
             Reset
           </button>
@@ -287,7 +314,7 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
             Export
           </button>
           
-          <button className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem' }} onClick={() => setShowAddPartModal(true)}>
+          <button disabled={loading} className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem' }} onClick={() => { setError(''); setShowAddPartModal(true); }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             Add Part
           </button>
@@ -302,12 +329,13 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
               <th style={{ width: '40px' }}>
                 <input 
                   type="checkbox" 
-                  checked={filteredParts.length > 0 && selectedRowIds.length === filteredParts.length}
+                  aria-label="Select this page"
+                  checked={pageIds.length > 0 && pageIds.every(id => selectedRowIds.includes(id))}
                   onChange={(e) => {
                     if (e.target.checked) {
-                      setSelectedRowIds(filteredParts.map(p => p.partId));
+                      setSelectedRowIds(current => [...new Set([...current, ...pageIds])]);
                     } else {
-                      setSelectedRowIds([]);
+                      setSelectedRowIds(current => current.filter(id => !pageIds.includes(id)));
                     }
                   }}
                 />
@@ -322,7 +350,7 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
             </tr>
           </thead>
           <tbody>
-            {filteredParts.slice(0, 10).map((part, index) => {
+            {pageParts.map((part, index) => {
               const isSelected = selectedRowIds.includes(part.partId);
               let badgeClass = "not-assigned";
               if (part.scalabilityType === 'Customizable DreamBot Part') badgeClass = 'customizable';
@@ -332,11 +360,11 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
               const model = getModelFromPart(part);
               
               return (
-                <tr key={part.partId} className={isSelected ? 'selected' : ''} onClick={() => handleEdit(part)}>
+                <tr key={part.partId} tabIndex={0} className={isSelected ? 'selected' : ''} onClick={() => handleEdit(part)} onKeyDown={e => { if (e.target === e.currentTarget && ['Enter', ' '].includes(e.key)) { e.preventDefault(); handleEdit(part); } }}>
                   <td onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" checked={isSelected} onChange={(e) => toggleRowSelect(part.partId, e)} />
+                    <input aria-label={`Select part ${part.partId}`} type="checkbox" checked={isSelected} onChange={(e) => toggleRowSelect(part.partId, e)} />
                   </td>
-                  <td>{index + 1}</td>
+                  <td>{(currentPage - 1) * 10 + index + 1}</td>
                   <td className="part-name-cell">{part.partName}</td>
                   <td className="part-num-cell">{part.partNumber}</td>
                   <td className="desc-cell" title={part.description}>{part.description || '—'}</td>
@@ -374,19 +402,20 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
         
         {/* FOOTER PAGINATION */}
         <div className="pagination">
-          <span>Showing 1–{Math.min(filteredParts.length, 10)} of {filteredParts.length} parts</span>
+          <span>Showing {filteredParts.length ? (currentPage - 1) * 10 + 1 : 0}–{Math.min(filteredParts.length, currentPage * 10)} of {filteredParts.length} parts</span>
           <div className="page-controls">
-            <button className="page-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
-            <button className="page-btn active">1</button>
-            <button className="page-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
+            <button aria-label="Previous page" disabled={currentPage === 1} className="page-btn" onClick={() => setPage(currentPage - 1)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
+            <span aria-live="polite">Page {currentPage} of {pageCount}</span>
+            <button aria-label="Next page" disabled={currentPage === pageCount} className="page-btn" onClick={() => setPage(currentPage + 1)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
           </div>
         </div>
       </div>
 
       {/* ASSIGNMENT MODAL */}
       {editingPart && (
-        <div className="modal-overlay" onClick={() => setEditingPart(null)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
+        <div className="modal-overlay" onClick={() => { if (!saving) setEditingPart(null); }}>
+          <form role="dialog" aria-label="Edit Part Assignment" className="modal-content" onClick={e => e.stopPropagation()} onSubmit={handleSave}>
+            {error && <div role="alert" className="error-banner">{error}</div>}
             <div className="modal-header">
               <h3>Edit Part Assignment</h3>
               <p>{editingPart.partName} ({editingPart.partNumber})</p>
@@ -395,7 +424,7 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
             <div className="modal-body">
               <div className="form-group">
                 <label>Scalability Type</label>
-                <select value={scalabilityForm} onChange={(e) => setScalabilityForm(e.target.value)}>
+                <select aria-label="Scalability Type" disabled={saving} value={scalabilityForm} onChange={(e) => setScalabilityForm(e.target.value)}>
                   <option value="">Select Scalability Type...</option>
                   <option value="Customizable DreamBot Part">Customizable DreamBot Part</option>
                   <option value="Fixed DreamBot Part">Fixed DreamBot Part</option>
@@ -405,7 +434,7 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
               
               <div className="form-group">
                 <label>Assigned Vendor</label>
-                <select value={vendorForm} onChange={(e) => setVendorForm(e.target.value)}>
+                <select aria-label="Assigned Vendor" disabled={saving} value={vendorForm} onChange={(e) => setVendorForm(e.target.value)}>
                   <option value="">Select a Vendor...</option>
                   {vendors.map(v => (
                     <option key={v.vendorId} value={v.vendorId}>{v.companyName}</option>
@@ -419,28 +448,26 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
                 type="button" 
                 className="btn btn-secondary" 
                 style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#2563eb', borderColor: '#bfdbfe', background: '#eff6ff' }}
-                onClick={() => {
-                  const p = editingPart;
-                  setEditingPart(null);
-                  handleOpenRFQ([p], p.vendorId || vendorForm);
-                }}
+                disabled={saving}
+                onClick={() => { setEditingPart(null); handleOpenRFQ([{ ...editingPart, scalabilityType: scalabilityForm || 'Not Assigned', vendorId: vendorForm }], vendorForm); }}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                 Send RFQ for this Part
               </button>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button className="btn btn-secondary" onClick={() => setEditingPart(null)}>Cancel</button>
-                <button className="btn btn-primary" onClick={handleSave}>Save Changes</button>
+                <button type="button" disabled={saving} className="btn btn-secondary" onClick={() => setEditingPart(null)}>Cancel</button>
+                <button type="submit" disabled={saving} className="btn btn-primary">{saving ? 'Saving...' : 'Save Changes'}</button>
               </div>
             </div>
-          </div>
+          </form>
         </div>
       )}
 
       {/* ADD NEW PART MODAL */}
       {showAddPartModal && (
-        <div className="modal-overlay" onClick={() => setShowAddPartModal(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
+        <div className="modal-overlay" onClick={() => { if (!saving) setShowAddPartModal(false); }}>
+          <form role="dialog" aria-label="Add New Part" className="modal-content" onClick={e => e.stopPropagation()} onSubmit={handleAddPart}>
+            {error && <div role="alert" className="error-banner">{error}</div>}
             <div className="modal-header">
               <h3>Add New Part</h3>
               <p>Manually add a new engineering part to the BOM matrix.</p>
@@ -451,6 +478,9 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
                 <label>Part Name <span className="required">*</span></label>
                 <input 
                   type="text" 
+                  required
+                  aria-label="Part Name"
+                  disabled={saving}
                   style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', outline: 'none' }}
                   placeholder="e.g. Main Frame Assembly" 
                   value={newPartForm.partName} 
@@ -464,6 +494,8 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
                   type="text" 
                   style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', outline: 'none' }}
                   placeholder="e.g. ALPHA or SAM" 
+                  aria-label="Model / Part Number"
+                  disabled={saving}
                   value={newPartForm.partNumber} 
                   onChange={(e) => setNewPartForm({...newPartForm, partNumber: e.target.value})} 
                 />
@@ -474,6 +506,8 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
                 <textarea 
                   style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', outline: 'none', minHeight: '80px', fontFamily: 'inherit' }}
                   placeholder="Briefly describe the part..." 
+                  aria-label="Part description"
+                  disabled={saving}
                   value={newPartForm.description} 
                   onChange={(e) => setNewPartForm({...newPartForm, description: e.target.value})} 
                 />
@@ -481,10 +515,10 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
             </div>
             
             <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setShowAddPartModal(false)}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleAddPart}>Add Part</button>
+              <button type="button" disabled={saving} className="btn btn-secondary" onClick={() => setShowAddPartModal(false)}>Cancel</button>
+              <button type="submit" disabled={saving} className="btn btn-primary">{saving ? 'Saving...' : 'Add Part'}</button>
             </div>
-          </div>
+          </form>
         </div>
       )}
 
@@ -535,13 +569,12 @@ export default function ScalerScreen({ vendors = defaultVendors }) {
       )}
 
       {/* RFQ MODAL */}
-      <RFQModal 
-        isOpen={showRFQModal}
+      {showRFQModal && <RFQModal
         onClose={() => setShowRFQModal(false)}
         initialParts={rfqParts}
         initialVendorId={rfqVendorId}
         vendors={vendors}
-      />
+      />}
     </div>
   );
 }

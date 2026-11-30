@@ -114,7 +114,7 @@ class RFQRecord(Base):
     vendor_id = Column(String, ForeignKey("vendors.vendor_id"), nullable=True)
     product_name = Column(String, index=True)
     parts_count = Column(Integer, default=1)
-    status = Column(String, default="Sent")
+    status = Column(String, default="Prepared")
     zip_filename = Column(String)
     zip_path = Column(String)
     included_files = Column(String) # JSON string

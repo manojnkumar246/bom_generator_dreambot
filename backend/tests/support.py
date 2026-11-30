@@ -9,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from backend import bom
+from backend import main, rfq
 from backend.database import Base, get_db
 from backend.main import app
 
@@ -34,6 +35,15 @@ class ApiTest(unittest.TestCase):
         self.uploads = patch.object(bom, "UPLOAD_ROOT", Path(self.directory.name))
         self.uploads.start()
         self.addCleanup(self.uploads.stop)
+        self.product_uploads = patch.object(main, "UPLOAD_DIR", str(Path(self.directory.name) / "product-files"))
+        self.product_uploads.start()
+        self.addCleanup(self.product_uploads.stop)
+        self.rfq_uploads = patch.object(rfq, "UPLOAD_DIR", str(Path(self.directory.name) / "product-files"))
+        self.rfq_uploads.start()
+        self.addCleanup(self.rfq_uploads.stop)
+        self.rfq_files = patch.object(rfq, "RFQ_DIR", str(Path(self.directory.name) / "rfqs"))
+        self.rfq_files.start()
+        self.addCleanup(self.rfq_files.stop)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
 

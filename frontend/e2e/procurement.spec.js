@@ -1,0 +1,101 @@
+import { test, expect } from '@playwright/test';
+
+const csv = { name: 'actual-bom.csv', mimeType: 'text/csv', buffer: Buffer.from('part_number,quantity\nACTUAL-1,4\n') };
+const png = { name: 'actual-image.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64') };
+const pdf = { name: 'actual-guide.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n') };
+
+test('product creation, actual attachments, downloads, edits and failed upload remain consistent', async ({ page }) => {
+  const name = `Genuine product ${Date.now()}`;
+  await page.goto('/?tab=products');
+  await page.getByPlaceholder('e.g. SAM Robot Arm v2').fill(name);
+  await page.getByLabel('Bill of Materials', { exact: true }).setInputFiles(csv);
+  await page.getByLabel('Image / render', { exact: true }).setInputFiles(png);
+  await page.getByRole('button', { name: 'Save Product & Upload Data', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('successfully uploaded');
+  await expect(page.getByLabel('Bill of Materials', { exact: true })).toHaveValue('');
+  await page.reload();
+  let card = page.locator('.product-card').filter({ hasText: name });
+  await expect(card).toContainText('actual-bom.csv');
+  await expect(card).toContainText('actual-image.png');
+  const download = page.waitForEvent('download');
+  await card.getByRole('link', { name: 'actual-bom.csv', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('actual-bom.csv');
+  expect(await file.failure()).toBeNull();
+  await card.getByRole('button', { name: 'Edit / add files', exact: true }).click();
+  await page.getByLabel('Guide / documentation', { exact: true }).setInputFiles(pdf);
+  await page.getByRole('button', { name: 'Save Product & Upload Data', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('successfully uploaded');
+  await expect(card).toContainText('actual-guide.pdf');
+  await page.getByRole('button', { name: 'Refresh products', exact: true }).click();
+  await expect(card).toContainText('actual-bom.csv');
+  const rejected = `Rejected product ${Date.now()}`;
+  await page.getByPlaceholder('e.g. SAM Robot Arm v2').fill(rejected);
+  await page.getByLabel('Bill of Materials', { exact: true }).setInputFiles(csv);
+  await page.getByLabel('3D Model', { exact: true }).setInputFiles({
+    name: 'fake.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('not a GLB')
+  });
+  await page.getByRole('button', { name: 'Save Product & Upload Data', exact: true }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.locator('.product-card').filter({ hasText: rejected })).toHaveCount(0);
+  await expect(page.getByPlaceholder('e.g. SAM Robot Arm v2')).toHaveValue(rejected);
+});
+
+test('RFQ packages only actual selected files, validates quantity and prepares honest delivery drafts', async ({ page, request }) => {
+  const suffix = Date.now();
+  const vendor = { vendor_id: `RFQ-${suffix}`, company_name: `RFQ vendor ${suffix}`, email: 'quotes@example.test', whatsapp_number: '+919876543210' };
+  const createVendor = await request.post('/vendors', { data: vendor });
+  expect(createVendor.ok(), await createVendor.text()).toBe(true);
+  const name = `RFQ actual product ${suffix}`;
+  await page.goto('/?tab=products');
+  await page.getByPlaceholder('e.g. SAM Robot Arm v2').fill(name);
+  await page.getByLabel('Bill of Materials', { exact: true }).setInputFiles(csv);
+  await page.getByRole('button', { name: 'Save Product & Upload Data', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('successfully uploaded');
+  await page.locator('.sidebar li').filter({ hasText: /^Vendors$/ }).click();
+  await page.locator('.vendor-card').filter({ hasText: vendor.company_name }).getByRole('button', { name: 'Prepare RFQ Package', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Prepare RFQ', exact: true });
+  await expect(dialog.getByRole('button', { name: 'Prepare RFQ Package', exact: true })).toBeDisabled();
+  const productChoice = page.getByLabel('Product attachments', { exact: true });
+  await expect(productChoice).toContainText(name);
+  await productChoice.selectOption(await productChoice.locator('option').filter({ hasText: name }).getAttribute('value'));
+  await page.getByLabel('Production batch quantity', { exact: true }).fill('0');
+  await dialog.getByRole('button', { name: 'Prepare RFQ Package', exact: true }).click();
+  await expect(page.getByText('RFQ Package Prepared', { exact: true })).toHaveCount(0);
+  await page.getByLabel('Production batch quantity', { exact: true }).fill('3');
+  await page.getByLabel('Manufacturing notes', { exact: true }).fill('Use only the supplied engineering data.');
+  await page.getByLabel('Target delivery', { exact: true }).fill('14 business days');
+  await dialog.getByRole('button', { name: 'Prepare RFQ Package', exact: true }).click();
+  await expect(page.getByText('RFQ Package Prepared', { exact: true })).toBeVisible();
+  await expect(dialog).toContainText('Not sent.');
+  await expect(dialog).toContainText('actual-bom.csv');
+  await expect(dialog.getByRole('link', { name: 'Open email draft', exact: true })).toHaveAttribute('href', /^mailto:quotes@example\.test\?/);
+  await expect(dialog.getByRole('link', { name: 'Open WhatsApp draft', exact: true })).toHaveAttribute('href', /^https:\/\/wa\.me\/919876543210\?/);
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('link', { name: 'Download ZIP Package', exact: true }).click();
+  expect(await (await download).failure()).toBeNull();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh history', exact: true }).click();
+  await expect(page.locator('.saved-records tr').filter({ hasText: name })).toContainText('Prepared - not sent');
+  await page.reload();
+  await expect(page.locator('.saved-records tr').filter({ hasText: name })).toContainText('Prepared - not sent');
+});
+
+test('scaler RFQ uses real selected parts and no-contact vendors do not gain invented addresses', async ({ page, request }) => {
+  const suffix = Date.now();
+  const vendor = { vendor_id: `NO-CONTACT-${suffix}`, company_name: `No contact supplier ${suffix}` };
+  const response = await request.post('/vendors', { data: vendor });
+  expect(response.ok(), await response.text()).toBe(true);
+  await page.goto('/');
+  await expect(page.locator('.part-table tbody tr')).toHaveCount(10);
+  await page.locator('.part-table tbody input[type=checkbox]').first().check();
+  await page.getByRole('button', { name: 'Send RFQ (1 Selected)', exact: true }).click();
+  await page.getByLabel('Vendor partner', { exact: true }).selectOption(vendor.vendor_id);
+  await page.getByLabel('Production batch quantity', { exact: true }).fill('2');
+  await page.getByRole('dialog', { name: 'Prepare RFQ', exact: true }).getByRole('button', { name: 'Prepare RFQ Package', exact: true }).click();
+  await expect(page.getByText('RFQ Package Prepared', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Prepare RFQ', exact: true })).toContainText('No vendor email provided.');
+  await expect(page.getByRole('link', { name: 'Open email draft', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Open WhatsApp draft', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Prepare RFQ', exact: true })).toContainText('_BOM.xlsx');
+});

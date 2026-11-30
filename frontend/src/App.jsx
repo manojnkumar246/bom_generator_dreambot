@@ -3,64 +3,61 @@ import ScalerScreen from './components/ScalerScreen';
 import VendorList from './components/VendorList';
 import VendorRegistration from './components/VendorRegistration';
 import ProductFileUpload from './components/ProductFileUpload';
-import { vendors as mockVendors } from './components/mockData';
 import './App.css';
-import { request } from './api';
+import { API_URL, request } from './api';
 
 const BomWorkspace = lazy(() => import('./components/BomWorkspace'));
+const tabNames = { scaler: 'Scaler Tool', bom: 'BOM Generator', products: 'Products & Data', vendors: 'Vendors', register: 'Register Vendor' };
+const initialTab = () => {
+  const tab = new URLSearchParams(window.location.search).get('tab');
+  return Object.hasOwn(tabNames, tab) ? tab : 'scaler';
+};
+const normalizedVendors = data => {
+  if (!Array.isArray(data)) throw new Error('Invalid vendor-directory response.');
+  return data.map(v => ({
+    vendorId: v.vendor_id, companyName: v.company_name, cin: v.cin,
+    gstNumber: v.gst_number, address: v.address, email: v.email || '',
+    whatsappNumber: v.whatsapp_number || '', services: v.services.map(s => s.service_name),
+    status: v.status
+  }));
+};
 
 function App() {
-  const getInitialTab = () => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('tab') || 'scaler';
-    } catch {
-      return 'scaler';
-    }
-  };
+  const [activeTab, setActiveTabState] = useState(initialTab);
+  const [vendors, setVendors] = useState([]);
+  const [vendorError, setVendorError] = useState('');
+  const [headerPanel, setHeaderPanel] = useState('');
+  const [health, setHealth] = useState(null);
+  const [healthError, setHealthError] = useState('');
 
-  const [activeTab, setActiveTabState] = useState(getInitialTab);
-  const [vendors, setVendors] = useState(mockVendors);
-
-  const refreshVendors = useCallback(() => {
-    return request('/vendors')
-      .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          // Merge API vendors with mock vendors
-          const merged = [...data];
-          mockVendors.forEach(mv => {
-            if (!merged.some(v => v.vendorId === mv.vendorId || v.vendor_id === mv.vendorId)) {
-              merged.push(mv);
-            }
-          });
-          const normalized = merged.map(v => ({
-            vendorId: v.vendor_id || v.vendorId,
-            companyName: v.company_name || v.companyName,
-            cin: v.cin,
-            gstNumber: v.gst_number || v.gstNumber,
-            address: v.address,
-            email: v.email || 'procurement@vendor-partner.com',
-            whatsappNumber: v.whatsapp_number || v.whatsappNumber || '+919876543210',
-            services: Array.isArray(v.services) ? v.services.map(s => typeof s === 'string' ? s : s.service_name) : ['General Machining'],
-            rating: v.rating || 4.5,
-            leadTime: v.leadTime || '7-10 Days',
-            capacity: v.capacity || 'Available'
-          }));
-          setVendors(normalized);
-        }
-      })
-      .catch(err => console.error('Unable to refresh vendors:', err));
+  const refreshVendors = useCallback(async () => {
+    setVendors(normalizedVendors(await request('/vendors')));
+    setVendorError('');
   }, []);
 
-  useEffect(() => { refreshVendors(); }, [refreshVendors]);
+  useEffect(() => {
+    let active = true;
+    request('/vendors').then(data => { if (active) setVendors(normalizedVendors(data)); })
+      .catch(e => { if (active) setVendorError(e.message); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    const changed = () => setActiveTabState(initialTab());
+    window.addEventListener('popstate', changed);
+    return () => window.removeEventListener('popstate', changed);
+  }, []);
 
   const setActiveTab = (tab) => {
     setActiveTabState(tab);
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('tab', tab);
-      window.history.replaceState({}, '', url.toString());
-    } catch {}
+    setHeaderPanel('');
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', tab);
+    window.history.pushState({}, '', url.toString());
+  };
+  const navKey = (e, tab) => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); setActiveTab(tab); } };
+  const checkHealth = async () => {
+    setHeaderPanel('status'); setHealth(null); setHealthError('');
+    try { setHealth(await request('/api/health')); } catch (e) { setHealthError(e.message); }
   };
 
   const handleAddVendor = async (newVendor) => {
@@ -83,7 +80,7 @@ function App() {
         vendor_id: newVendor.vendorId, company_name: newVendor.companyName,
         cin: newVendor.cin, gst_number: newVendor.gstNumber, address: newVendor.address,
         email: newVendor.email, whatsapp_number: newVendor.whatsapp_number,
-        api_key: newVendor.api_key, services: serviceIds,
+        services: serviceIds,
       }),
     });
     await refreshVendors();
@@ -109,15 +106,15 @@ function App() {
             Scaler Tool
           </div>
           <ul>
-            <li className={activeTab === 'bom' ? 'active' : ''} onClick={() => setActiveTab('bom')}>
+            <li role="button" aria-label="Open BOM Generator" tabIndex={0} onKeyDown={e => navKey(e, 'bom')} className={activeTab === 'bom' ? 'active' : ''} onClick={() => setActiveTab('bom')}>
               {activeTab === 'bom' && <div className="nav-indicator"></div>}
               BOM Generator
             </li>
-            <li className={activeTab === 'scaler' ? 'active' : ''} onClick={() => setActiveTab('scaler')}>
+            <li role="button" aria-label="Open Part Scalability" tabIndex={0} onKeyDown={e => navKey(e, 'scaler')} className={activeTab === 'scaler' ? 'active' : ''} onClick={() => setActiveTab('scaler')}>
               {activeTab === 'scaler' && <div className="nav-indicator"></div>}
               Part Scalability
             </li>
-            <li className={activeTab === 'products' ? 'active' : ''} onClick={() => setActiveTab('products')}>
+            <li role="button" aria-label="Open Products and Data" tabIndex={0} onKeyDown={e => navKey(e, 'products')} className={activeTab === 'products' ? 'active' : ''} onClick={() => setActiveTab('products')}>
               {activeTab === 'products' && <div className="nav-indicator"></div>}
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
               Products & Data
@@ -127,12 +124,12 @@ function App() {
 
         <div className="nav-section" style={{ marginTop: '10px' }}>
           <ul>
-            <li className={activeTab === 'vendors' ? 'active' : ''} onClick={() => setActiveTab('vendors')}>
+            <li role="button" aria-label="Open Vendors" tabIndex={0} onKeyDown={e => navKey(e, 'vendors')} className={activeTab === 'vendors' ? 'active' : ''} onClick={() => setActiveTab('vendors')}>
               {activeTab === 'vendors' && <div className="nav-indicator"></div>}
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
               Vendors
             </li>
-            <li className={activeTab === 'register' ? 'active' : ''} onClick={() => setActiveTab('register')}>
+            <li role="button" aria-label="Open Register Vendor" tabIndex={0} onKeyDown={e => navKey(e, 'register')} className={activeTab === 'register' ? 'active' : ''} onClick={() => setActiveTab('register')}>
               {activeTab === 'register' && <div className="nav-indicator"></div>}
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
               Register Vendor
@@ -161,26 +158,32 @@ function App() {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
             <span>SAM Builder</span>
             <span className="separator">›</span>
-            <span className="current">{{ scaler: 'Scaler Tool', bom: 'BOM Generator', products: 'Products & Data', vendors: 'Vendors', register: 'Register Vendor' }[activeTab]}</span>
+            <span className="current">{tabNames[activeTab]}</span>
           </div>
           
           <div className="header-actions">
-            <button className="icon-btn">
+            <button className="icon-btn" aria-label="System status" aria-expanded={headerPanel === 'status'} onClick={() => headerPanel === 'status' ? setHeaderPanel('') : checkHealth()}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
             </button>
-            <div className="user-profile">
-              <div className="avatar">AV</div>
-              <span className="user-name">Anil Vyas</span>
+            <button type="button" className="user-profile" aria-label="Workspace information" aria-expanded={headerPanel === 'workspace'} onClick={() => setHeaderPanel(headerPanel === 'workspace' ? '' : 'workspace')}>
+              <span className="avatar">SB</span>
+              <span className="user-name">Workspace</span>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </div>
+            </button>
+            {headerPanel && <section role="dialog" aria-label={headerPanel === 'status' ? 'System status' : 'Workspace information'} className="header-panel">
+              <button type="button" aria-label="Close workspace panel" className="btn btn-secondary" onClick={() => setHeaderPanel('')}>Close</button>
+              {headerPanel === 'status' ? <><h2>System status</h2>{healthError ? <p role="alert">{healthError}</p> : health ? <p role="status">API connected. Database: {health.database}.</p> : <p role="status">Checking API...</p>}<button type="button" className="btn btn-primary" onClick={checkHealth}>Recheck connection</button></>
+                : <><h2>Local workspace</h2><p>Your data is saved in this workspace's backend database.</p><p>No user is signed in. Customer authentication must be configured before public deployment.</p><a href={`${API_URL}/docs`} target="_blank" rel="noreferrer">API documentation</a></>}
+            </section>}
           </div>
         </header>
 
         {/* CONTENT */}
         <main className="content">
+          {vendorError && <div role="alert" className="error-banner">Unable to load vendors: {vendorError} <button type="button" onClick={() => refreshVendors().catch(e => setVendorError(e.message))}>Retry vendor directory</button></div>}
           {activeTab === 'bom' && <Suspense fallback={<p role="status">Loading BOM workspace...</p>}><BomWorkspace onVendorsChanged={refreshVendors} /></Suspense>}
           {activeTab === 'scaler' && <ScalerScreen vendors={vendors} />}
-          {activeTab === 'vendors' && <VendorList vendors={vendors} onAddVendor={handleAddVendor} />}
+          {activeTab === 'vendors' && <VendorList vendors={vendors} onAddVendor={handleAddVendor} onVendorsChanged={refreshVendors} />}
           {activeTab === 'register' && (
             <div className="fade-in">
               <h2>Onboard New Vendor</h2>
